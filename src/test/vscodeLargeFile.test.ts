@@ -13,7 +13,7 @@ import { suite, suiteSetup, suiteTeardown, teardown, test } from "mocha";
  * ここが変わると、モードの振り分け・URI の取り方・文字コードの扱い・Undo の連動の前提が崩れる。
  *
  * - 50MiB 前後のファイルを一時ディレクトリに作る（生成は1ファイル 0.3 秒程度）。
- *   スイート全体で 20 秒前後のため、環境変数での切り替えはせず通常の `npm test` で実行する。
+ *   スイート全体で 20 秒前後のため、環境変数での切り替えはせず通常の `pnpm test` で実行する。
  * - viewType `csv-editor-test.probeText` / `csv-editor-test.probeCustom` は
  *   テスト用拡張 `src/test/fixtures/custom-editor-probe` が contributes で宣言している
  *   （contributes に無い viewType を registerCustomEditorProvider しても openWith はテキストエディタで開く）。

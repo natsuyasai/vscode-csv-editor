@@ -15,7 +15,7 @@ import { WebviewTap, waitFor } from "./helpers/webviewTap";
 /**
  * 大容量モードでの閲覧（largeView.feature）。
  * 実際に読み込まれた拡張機能（dist）の大容量モードを `vscode.openWith` で開き、
- * 実際の webview（`npm run build:webview` 済みの webview-ui/build）とのやり取りを観測する。
+ * 実際の webview（`pnpm run build:webview` 済みの webview-ui/build）とのやり取りを観測する。
  * - 「画面が要求した行」は、実際の webview の RemoteRowSource / LargeTable が送った `large/getRows`
  * - webview の DOM は拡張ホストから見えないため、表示の確認は webview へ届いたメッセージまで。
  *   届いた内容を表示すること（バナー・表・スクロール）は webview 側のテスト（LargeTable.feature 等）で確かめる

@@ -76,7 +76,7 @@ arg: "対応したい要求・課題・機能の概要"
 
 - すべて完了したら **フォーマッターの適用・テスト実行・ビルド確認** を行う。
 - ルートと `webview-ui` の両方で `format / check-types / lint / test` を実行し、エラー・警告ゼロにする。
-- 加えて `webview-ui` で `npm run build` と `npm run build-storybook` が成功することを確認する。
+- 加えて `webview-ui` で `pnpm run build` と `pnpm run build-storybook` が成功することを確認する。
 
 ---
 
