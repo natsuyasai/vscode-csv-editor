@@ -40,11 +40,11 @@ git checkout -b <type>/<feature>   # 例: feat/csv-export, fix/column-resize
 
 | 種別 | 目的 | 配置（コロケーション） | 実行 |
 |------|------|------------------------|------|
-| Gherkin（仕様） | 振る舞い・結合寄りの仕様 | webview: `<Name>.feature` + `<Name>.feature.spec.ts(x)` / 拡張機能: `src/test/<name>.feature` + `<name>.test.ts` | `npm run test:unit` / `npm test`（整合検査は `npm run lint`） |
-| vitest 単体テスト | hooks / stores / utilities / 純ロジック | `webview-ui/src/<dir>/<Name>.spec.ts(x)` | `npm run test:unit` |
+| Gherkin（仕様） | 振る舞い・結合寄りの仕様 | webview: `<Name>.feature` + `<Name>.feature.spec.ts(x)` / 拡張機能: `src/test/<name>.feature` + `<name>.test.ts` | `pnpm run test:unit` / `pnpm test`（整合検査は `pnpm run lint`） |
+| vitest 単体テスト | hooks / stores / utilities / 純ロジック | `webview-ui/src/<dir>/<Name>.spec.ts(x)` | `pnpm run test:unit` |
 | Storybook カタログ | コンポーネントの各バリエーション・テーマ | `webview-ui/src/<dir>/<Name>.stories.tsx` | Storybook |
-| play function（画面単体） | 各コンポーネントのインタラクション検証 | 上記 Story 内の `play` | `npm run test:story` |
-| 機能の結合テスト | 複数コンポーネント連携・機能全体 | `webview-ui/src/App.<Feature>.stories.tsx` の `play` / `webview-ui/src/<dir>/<Name>Integration.spec.tsx` | `npm run test:story` / `test:unit` |
+| play function（画面単体） | 各コンポーネントのインタラクション検証 | 上記 Story 内の `play` | `pnpm run test:story` |
+| 機能の結合テスト | 複数コンポーネント連携・機能全体 | `webview-ui/src/App.<Feature>.stories.tsx` の `play` / `webview-ui/src/<dir>/<Name>Integration.spec.tsx` | `pnpm run test:story` / `test:unit` |
 
 - UI/React 開発の前に **Storybook MCP を確認**（`/storybook-dev` 参照）。
 - 新規コンポーネントは `/component-create <Name>` で雛形生成。

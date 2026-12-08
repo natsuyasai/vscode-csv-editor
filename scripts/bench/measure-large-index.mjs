@@ -14,7 +14,7 @@
  *   node --expose-gc scripts/bench/measure-large-index.mjs                  # 500MB を OS の一時ディレクトリに生成して測り、計測後に削除
  *   node --expose-gc scripts/bench/measure-large-index.mjs --size 100MB --eol crlf
  *   node --expose-gc scripts/bench/measure-large-index.mjs --file C:\path\to.csv --encoding shift_jis   # 既存ファイル（削除しない）
- * 前提: ルートで npm install 済み（esbuild で src/large を一時ディレクトリにバンドルして読み込む）。
+ * 前提: ルートで pnpm install 済み（esbuild で src/large を一時ディレクトリにバンドルして読み込む）。
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

@@ -57,7 +57,7 @@ async function loadEncoder(encoding) {
       const iconv = (await import("iconv-lite")).default;
       return (s) => iconv.encode(s, "shift_jis");
     } catch {
-      console.error("shift_jis は未対応: iconv-lite が見つかりません（npm install iconv-lite 後に再実行）");
+      console.error("shift_jis は未対応: iconv-lite が見つかりません（pnpm install 後に再実行）");
       process.exit(2);
     }
   }

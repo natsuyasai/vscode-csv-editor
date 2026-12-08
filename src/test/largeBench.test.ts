@@ -24,8 +24,8 @@ import { WebviewTap, waitFor } from "./helpers/webviewTap";
  * 大容量モードの性能計測（プランの性能目標: 500MB・約500万行で、先頭行の表示まで3秒以内、
  * スクロール時の行取得200ms以内、拡張ホストのメモリ増加がファイルサイズ未満）。
  *
- * 通常の `npm test` では実行しない。`CSV_EDITOR_BENCH=1` のときだけ実行する:
- *   CSV_EDITOR_BENCH=1 npx vscode-test --grep "大容量モードの性能計測"
+ * 通常の `pnpm test` では実行しない。`CSV_EDITOR_BENCH=1` のときだけ実行する:
+ *   CSV_EDITOR_BENCH=1 pnpm exec vscode-test --grep "大容量モードの性能計測"
  * `CSV_EDITOR_BENCH_SIZE`（既定 500MB）・`CSV_EDITOR_BENCH_COLS`（既定 8）で生成する大きさを変えられる。
  * `CSV_EDITOR_BENCH_ENCODING`（utf-8 | shift_jis。既定 utf-8）で文字コードを変えられる（生成も同じ文字コード）。
  * `CSV_EDITOR_BENCH_FILE` に CSV のパスを渡すとそれを使う（消さない）。無ければ

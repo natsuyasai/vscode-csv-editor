@@ -15,7 +15,7 @@
 - TDDおよびテスト駆動開発で実装する際は、すべてt-wadaの推奨する進め方に従ってください。
 - リファクタリングはMartin Fowloerが推奨する進め方に従ってください。
 - セキュリティルールに従うこと。
-- 実装完了時に必ずsrc/とwebview-ui/srcに対して「npm run check-types」と「npm run lint」を実行し、エラーや警告がない状態としてください。
+- 実装完了時に必ずsrc/とwebview-ui/srcに対して「pnpm run check-types」と「pnpm run lint」を実行し、エラーや警告がない状態としてください。
 - エラーや警告が発生する場合は、必ず修正してください。
 - webview-ui/srcに対してUI、フロントエンド、またはReact開発を行う前に、必ずstorybook MCPサーバーを呼び出して追加の指示を取得してください。
 - **全作業内で同様のミスの指摘が複数回（2回以上）発生した場合は、必ずこのCLAUDE.mdに再発防止策を追記してください**（適切なセクションに「何を・なぜ・どう防ぐか」を簡潔に記載）。
@@ -23,9 +23,9 @@
 ### 再発防止策
 
 - **改行コードを変えない**: Windows 上でスクリプト置換するとファイルが CRLF 化し、全行差分・マージ時の全体衝突が複数回発生した。既存ファイルの LF/CRLF を維持し、コミット前に `git diff --stat` で行数が不自然に多くないか確認する。
-- **Storybook テストも必ず実行する**: play function を未実行のまま PR にして CI（実ブラウザ）で失敗した。jsdom の vitest が通っても実ブラウザでは挙動が異なるため、`cd webview-ui && npx vitest --project storybook --run` を完了条件に含める（初回は `npx playwright install chromium`）。
-- **VSCode 側テストは webview をビルドしてから実行する**: `npm run build:webview` 前の `npm test` は実 webview を読み込まず検証が不十分になる。ハング対策に時間制限を付ける（例: `timeout 400 npm test`）。
-- **vitest にも必ず時間制限を付ける**: `npx vitest --project unit --run` がハングして CPU を使い続け、バックグラウンドに数十分〜数日残ることが複数回あった（終わらないため結果も得られない）。vitest も `timeout 600 npx vitest --project unit --run`（storybook は `timeout 900`）で実行し、時間切れになったら1ファイルずつ実行してハングするテストを特定して直す。バックグラウンドで起動したテストは、終わったことを確認してから次に進む。
+- **Storybook テストも必ず実行する**: play function を未実行のまま PR にして CI（実ブラウザ）で失敗した。jsdom の vitest が通っても実ブラウザでは挙動が異なるため、`cd webview-ui && pnpm exec vitest --project storybook --run` を完了条件に含める（初回は `pnpm exec playwright install chromium`）。
+- **VSCode 側テストは webview をビルドしてから実行する**: `pnpm run build:webview` 前の `pnpm test` は実 webview を読み込まず検証が不十分になる。ハング対策に時間制限を付ける（例: `timeout 400 pnpm test`）。
+- **vitest にも必ず時間制限を付ける**: `pnpm exec vitest --project unit --run` がハングして CPU を使い続け、バックグラウンドに数十分〜数日残ることが複数回あった（終わらないため結果も得られない）。vitest も `timeout 600 pnpm exec vitest --project unit --run`（storybook は `timeout 900`）で実行し、時間切れになったら1ファイルずつ実行してハングするテストを特定して直す。バックグラウンドで起動したテストは、終わったことを確認してから次に進む。
 - **テストを実装より先に書き、全テストファイルでレッドを確認する**: サブエージェントが `.feature` のステップ定義だけレッドを確認し、単体テスト・プロパティテスト・Story を実装後に書いたことが複数回あった（テストが実装をなぞるだけになり、仕様の検証にならない）。委譲時に「各テストファイルについてレッドの出力を報告に含める」ことを完了条件にし、メインはレビューで確認する。実装後に足すテストは、実装を一時的に壊して失敗することを確かめ、その旨を報告する。
 
 ## 開発手順
@@ -52,12 +52,12 @@
 
 ### 配置とファイル名
 
-- **webview**: `Foo.feature` と `Foo.feature.spec.ts(x)` を同じディレクトリに置く。ステップ定義は `@amiceli/vitest-cucumber` の `loadFeature` / `describeFeature` で書く。unit プロジェクト（`npm run test:unit`）で実行される。参照例: `webview-ui/src/utilities/csvFormat.feature` / `csvFormat.feature.spec.ts`
+- **webview**: `Foo.feature` と `Foo.feature.spec.ts(x)` を同じディレクトリに置く。ステップ定義は `@amiceli/vitest-cucumber` の `loadFeature` / `describeFeature` で書く。unit プロジェクト（`pnpm run test:unit`）で実行される。参照例: `webview-ui/src/utilities/csvFormat.feature` / `csvFormat.feature.spec.ts`
 - **拡張機能**: `src/test/foo.feature` と `src/test/foo.test.ts` を対にし、`機能:` 名 = `suite("…")`、シナリオ名（シナリオアウトライン含む）= `test("…")` を完全一致させる。
-  - `.feature` は mocha では実行されない。`scripts/check-feature-sync.mjs` が名前の整合を検査する（`npm run lint` に組み込み済み。不足・余剰・不一致で失敗）。
+  - `.feature` は mocha では実行されない。`scripts/check-feature-sync.mjs` が名前の整合を検査する（`pnpm run lint` に組み込み済み。不足・余剰・不一致で失敗）。
   - `.feature` の無い既存 `.test.ts` は検査対象外。
   - 名前は文字列リテラルで書く（`${}` 入りテンプレートや変数は拾われない）。
-  - スクリプトを変更したら `npm run test:scripts` を実行する。
+  - スクリプトを変更したら `pnpm run test:scripts` を実行する。
 
 ### 使い分け
 
@@ -107,7 +107,7 @@
 
 - **npm パッケージを一切 import しない**（ルートに実行時依存はなく、`src/` から `webview-ui/node_modules` は解決できない）。標準 JS/TS のみで書く。環境はルートの `lib: ES2022`（DOM なし）と webview の `isolatedModules`（型の re-export は `export type`）の両方で通ること。
 - **参照方法**: 拡張機能側は**相対 import**（`../shared/csv/xxx`）。ルートの `tsc -p . --outDir out`（`compile-tests`）はパスエイリアスを書き換えないため、`@shared` は webview 専用（vite / tsconfig のエイリアス）。
-- **テスト**: `*.spec.ts` / `*.feature.spec.ts` / `.feature` は同じディレクトリに置き、webview の vitest unit プロジェクト（`webview-ui` で `npx vitest --project unit --run shared/`）で実行・型検査（`tsconfig.test.json`）される。spec はルートの tsconfig / eslint の対象外（本体は対象）。spec が使う npm パッケージ（`fast-check` と `@amiceli/vitest-cucumber` 以外を使うときは `webview-ui/vite.config.ts` の alias と `webview-ui/tsconfig.json` の paths に追加する）。`.feature` の `loadFeature` は `./xxx.feature` の相対パスで書く。
+- **テスト**: `*.spec.ts` / `*.feature.spec.ts` / `.feature` は同じディレクトリに置き、webview の vitest unit プロジェクト（`webview-ui` で `pnpm exec vitest --project unit --run shared/`）で実行・型検査（`tsconfig.test.json`）される。spec はルートの tsconfig / eslint の対象外（本体は対象）。spec が使う npm パッケージ（`fast-check` と `@amiceli/vitest-cucumber` 以外を使うときは `webview-ui/vite.config.ts` の alias と `webview-ui/tsconfig.json` の paths に追加する）。`.feature` の `loadFeature` は `./xxx.feature` の相対パスで書く。
 - **spec の注意**: `src/shared` 配下の spec からは `vitest` を import できない（解決されず型検査が失敗する）ので、`describe` / `it` / `expect` はグローバルを使う。shared の spec はどの eslint の対象にも入らない（lint されない）ので、import 順や型安全は自分で確認する。
 
 ## 通信アーキテクチャ
@@ -124,28 +124,30 @@
 
 ## ビルドコマンド
 
+パッケージ管理は pnpm（workspace: ルートと `webview-ui`）です。`npm` / `npx` は使わず、`pnpm` / `pnpm exec` を使います。pnpm は未宣言のパッケージを解決できないため、依存は import する側の `package.json` に追加してください。
+
 ### 拡張機能開発
 ```bash
 # 拡張機能とwebviewの両方の依存関係をインストール
-npm run install:all
+pnpm install
 
 # 監視付き開発ビルド (拡張機能 + webviewをビルド、TypeScriptを監視)
-npm run watch
+pnpm run watch
 
 # 本番ビルド (webviewビルドを含む)
-npm run package
+pnpm run package
 
 # 型チェック
-npm run check-types
+pnpm run check-types
 
 # リント
-npm run lint
+pnpm run lint
 
 # テスト実行 (事前コンパイルが必要)
-npm test
+pnpm test
 
 # 単一のテストファイルを実行
-npx vscode-test --grep "test name"
+pnpm exec vscode-test --grep "test name"
 ```
 
 ### Webview開発
@@ -153,25 +155,25 @@ npx vscode-test --grep "test name"
 cd webview-ui
 
 # 開発サーバーを起動 (webviewの独立した開発用)
-npm start
+pnpm start
 
 # 本番用ビルド (拡張機能のpackageコマンドから自動的に呼び出される)
-npm run build
+pnpm run build
 
 # Vitestでテストを実行
-npm test
+pnpm test
 
 # ウォッチモードでテストを実行
-npm test -- --watch
+pnpm test --watch
 
 # コンポーネント開発用にStorybookを実行
-npm run storybook
+pnpm run storybook
 
 # 型チェック
-npm run check-types
+pnpm run check-types
 
 # リント (JSX/TSX用のESLint + markuplintを含む)
-npm run lint
+pnpm run lint
 ```
 
 ## テスト
@@ -337,4 +339,4 @@ npm run lint
 - **コンポーネントテスト**: 実装の詳細ではなく、ユーザーインタラクションをテスト
 - **複数のボタン**: 複数の`role="button"`要素が存在する場合は、特定のテキストまたはaria-labelセレクタを使用
 - **カバレッジ**: すべての機能がユニットテストでカバーされている
-- **プレコミット**: `npm test`、`npm run check-types`、`npm run lint`が通る必要がある
+- **プレコミット**: `pnpm test`、`pnpm run check-types`、`pnpm run lint`が通る必要がある
