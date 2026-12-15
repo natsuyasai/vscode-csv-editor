@@ -59,8 +59,8 @@ describe("targetFn のプロパティ", () => {
 
 ```bash
 cd ./webview-ui
-npm run test:property        # property.spec のみ実行
-npm run test:unit            # 単体テスト全体（property 含む）
+pnpm run test:property        # property.spec のみ実行
+pnpm run test:unit            # 単体テスト全体（property 含む）
 ```
 
 ## 注意

@@ -11,7 +11,7 @@ CSV ファイルをスプレッドシートのような表形式で編集でき�
   code --install-extension csv-editor-<version>.vsix
   ```
 
-  `.vsix` ファイルはリポジトリで `npm run package` の後に `npx vsce package` を実行して作成できます。
+  `.vsix` ファイルはリポジトリで `pnpm run package` の後に `pnpm exec vsce package` を実行して作成できます。
 
 動作要件: VSCode 1.99 以降
 

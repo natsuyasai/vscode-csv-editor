@@ -1,23 +1,19 @@
 name: Setup Node and install dependencies
-description: Setup Node.js with npm cache and install root / webview-ui dependencies with npm ci
+description: Setup pnpm and Node.js with pnpm cache and install all workspace dependencies
 
 runs:
   using: composite
   steps:
+    # バージョンは package.json の packageManager に従う
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
         node-version: 24
-        cache: npm
-        cache-dependency-path: |
-          package-lock.json
-          webview-ui/package-lock.json
+        cache: pnpm
 
-    - name: Install root dependencies
+    - name: Install dependencies
       shell: bash
-      run: npm ci
-
-    - name: Install webview-ui dependencies
-      shell: bash
-      working-directory: webview-ui
-      run: npm ci
+      run: pnpm install --frozen-lockfile

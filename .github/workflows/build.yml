@@ -18,18 +18,18 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Type check root
-        run: npm run check-types
+        run: pnpm run check-types
 
       - name: Lint root
-        run: npm run lint
+        run: pnpm run lint
 
       - name: Type check webview-ui
         working-directory: webview-ui
-        run: npm run check-types
+        run: pnpm run check-types
 
       - name: Lint webview-ui
         working-directory: webview-ui
-        run: npm run lint
+        run: pnpm run lint
 
   build:
     name: build
@@ -42,7 +42,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Build extension (production)
-        run: npm run package
+        run: pnpm run package
 
   test:
     name: test
@@ -56,18 +56,18 @@ jobs:
 
       - name: Install playwright
         working-directory: webview-ui
-        run: npx playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Run unit tests (webview-ui)
         working-directory: webview-ui
-        run: npx vitest --project unit --run
+        run: pnpm exec vitest --project unit --run
 
       - name: Run storybook tests (webview-ui)
         working-directory: webview-ui
-        run: npx vitest --project storybook --run
+        run: pnpm exec vitest --project storybook --run
 
       - name: Build webview-ui for extension tests
-        run: npm run build:webview
+        run: pnpm run build:webview
 
       - name: VSCode extension tests
-        run: timeout 400 xvfb-run -a npm test
+        run: timeout 400 xvfb-run -a pnpm test

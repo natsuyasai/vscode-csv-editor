@@ -64,7 +64,7 @@ arg: "プラン対象の機能名（.tmp/plans/<feature>.md のファイル名�
 - プロパティベーステスト（可能なら）: src/.../<Name>.property.spec.ts
 
 ## 検証手順
-- npm run check-types / lint / test:unit / test:story / build / build-storybook
+- pnpm run check-types / lint / test:unit / test:story / build / build-storybook
 ```
 
 ## 完了条件 / 次のフェーズ
