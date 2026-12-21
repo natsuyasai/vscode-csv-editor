@@ -1,47 +1,41 @@
 ---
-description: "品質チェック（test, lint, typecheck, format）をルートとwebview-uiの両方で実行"
+description: "開発フロー[5] 品質チェック（format, typecheck, lint, test, build）をルートとwebview-uiの両方で実行"
 user-invocable: true
 ---
 
-# 品質チェック (check-creation)
+# 品質チェック（フロー Phase 5）
 
-プロジェクト全体の品質チェックを実行します。ルートディレクトリとwebview-uiディレクトリの両方で以下を実施してください。
-
-## 実行手順
-
-### 1. ルートディレクトリ（VSCode拡張機能）
+Git Bash で上から順に実行する（PowerShell の `timeout` は別のコマンドなので使わない）。
 
 ```bash
+# ルート
 pnpm run format
 pnpm run check-types
 pnpm run lint
-pnpm test
-```
 
-### 2. webview-uiディレクトリ（React UI）
-
-```bash
-cd ./webview-ui
+# webview-ui
+cd webview-ui
 pnpm run format
 pnpm run check-types
 pnpm run lint
-pnpm run test:unit
+timeout 600 pnpm exec vitest --project unit --run
+timeout 900 pnpm exec vitest --project storybook --run   # 初回は pnpm exec playwright install chromium
+pnpm run build-storybook
+cd ..
+
+# 拡張機能のテスト（実 webview を読み込むので、先に webview をビルドする）
+pnpm run build:webview
+timeout 400 pnpm test
 ```
 
-## エラー修正の優先順位
-
-1. **型エラー (check-types)**: 最優先で修正。型定義の不整合はビルドエラーに直結する
-2. **Lintエラー (lint)**: 次に修正。import/orderエラーはPrettierやauto-fixで解決可能な場合が多い
-3. **テスト失敗 (test)**: テストコードまたは実装コードを修正
-4. **フォーマット (format)**: Prettierで自動修正
-
-## 禁止事項
-
-- `eslint-disable` コメントは可能な限り使用しないでください
-- やむを得ず使用する場合は、必ず理由を明記したコメントを付与してください（例: `// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Context menu trigger requires onContextMenu handler`）
-- `@ts-ignore` / `@ts-expect-error` も同様に最小限にしてください
+`scripts/` を変更した場合は、ルートで `pnpm run test:scripts` も実行する。
 
 ## 完了条件
 
-- すべてのチェックがエラー・警告なしで通過すること
-- すべての対応が完了した後、**再度すべてのチェックを実行**し、エラーがないことを最終確認すること
+- すべてエラー・警告なしで通ること。途中で修正したら、最初からすべて実行し直す。
+- 時間切れは成功とみなさない。1ファイルずつ実行して、ハングするテストを特定して直す。
+- 実行できなかったチェックがあれば、理由とともに報告する。
+
+## 抑制コメント
+
+`eslint-disable` / `@ts-ignore` / `@ts-expect-error` は可能な限り使わない。やむを得ず使う場合は理由を併記する（例: `// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- コンテキストメニューの起点に onContextMenu が必要`）。

@@ -1,7 +1,7 @@
 ---
 description: "Storybook駆動でUI開発を行う（Story-Firstワークフロー）。Reactコンポーネントの新規作成・修正時に使う"
 user-invocable: true
-arg: "開発対象のコンポーネント名や機能の説明"
+argument-hint: "開発対象のコンポーネント名や機能の説明"
 ---
 
 # Storybook駆動UI開発

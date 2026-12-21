@@ -1,7 +1,7 @@
 ---
 description: "開発フロー[3] 作業ブランチを作成し実装を開始。実装はサブエージェントへ委譲しメインはレビュー、TDDで多層テストを作成、作業毎にコミットする"
 user-invocable: true
-arg: "実装対象（.tmp/plans/<feature>.md のプラン名）"
+argument-hint: "実装対象（.tmp/plans/<feature>.md のプラン名）"
 ---
 
 # 実装作業（フロー Phase 3）

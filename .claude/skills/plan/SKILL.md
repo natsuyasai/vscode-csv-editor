@@ -1,7 +1,7 @@
 ---
 description: "開発フロー[2] 明確化した要求から実装プランを策定。複数案は確認し、別セッションに引き継げる一時ドキュメントを.tmp/plans/に出力する"
 user-invocable: true
-arg: "プラン対象の機能名（.tmp/plans/<feature>.md のファイル名に使う）"
+argument-hint: "プラン対象の機能名（.tmp/plans/<feature>.md のファイル名に使う）"
 ---
 
 # 実装プラン策定（フロー Phase 2）
