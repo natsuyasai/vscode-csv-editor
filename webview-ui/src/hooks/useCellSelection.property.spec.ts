@@ -43,8 +43,8 @@ describe("useCellSelection - Property-Based Tests", () => {
             result.current.handleCellMouseDown(validRow, col);
           });
 
-          expect(result.current.selectedCells.size).toBe(1);
-          expect(result.current.selectedCells.has(`${validRow}-${col}`)).toBe(true);
+          expect(result.current.selectedCount).toBe(1);
+          expect(result.current.isCellSelected(validRow, col)).toBe(true);
         }
       ),
       { numRuns: 50 }
@@ -80,7 +80,7 @@ describe("useCellSelection - Property-Based Tests", () => {
 
           const expectedCount = (maxRow - minRow + 1) * (maxCol - minCol + 1);
 
-          expect(result.current.selectedCells.size).toBe(expectedCount);
+          expect(result.current.selectedCount).toBe(expectedCount);
         }
       ),
       { numRuns: 50 }
@@ -102,13 +102,13 @@ describe("useCellSelection - Property-Based Tests", () => {
             result.current.handleCellMouseDown(validRow, col);
           });
 
-          expect(result.current.selectedCells.size).toBeGreaterThan(0);
+          expect(result.current.selectedCount).toBeGreaterThan(0);
 
           act(() => {
             result.current.clearSelection();
           });
 
-          expect(result.current.selectedCells.size).toBe(0);
+          expect(result.current.selectedCount).toBe(0);
         }
       ),
       { numRuns: 30 }
@@ -146,7 +146,7 @@ describe("useCellSelection - Property-Based Tests", () => {
 
           const expectedCount = (maxRow - minRow + 1) * (maxCol - minCol + 1);
 
-          expect(result.current.selectedCells.size).toBe(expectedCount);
+          expect(result.current.selectedCount).toBe(expectedCount);
         }
       ),
       { numRuns: 50 }
@@ -195,7 +195,7 @@ describe("useCellSelection - Property-Based Tests", () => {
 
           const expectedCount = (maxRow - minRow + 1) * (maxCol - minCol + 1);
 
-          expect(result.current.selectedCells.size).toBe(expectedCount);
+          expect(result.current.selectedCount).toBe(expectedCount);
         }
       ),
       { numRuns: 50 }

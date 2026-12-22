@@ -133,7 +133,8 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // セル選択機能
   const {
-    selectedCells,
+    selectedCount,
+    isCellSelected,
     handleCellMouseDown: _handleCellMouseDown,
     handleCellMouseEnter,
     handleCellMouseUp,
@@ -144,7 +145,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     clearSelectedValues,
     handlePaste,
     clearSelection,
-    pruneSelection,
+    clampSelection,
   } = useCellSelection(data, noopSetData, _updateCells, viewToDataIndex);
 
   // セルクリック時にfocusedCellも更新
@@ -431,7 +432,8 @@ export const EditableTable: FC<EditableTableProps> = ({
       },
       selectedRowIndex,
       setSelectedRowIndex,
-      selectedCells,
+      isCellSelected,
+      selectedCount,
       focusedCell,
       setFocusedCell,
       clearSelection,
@@ -511,8 +513,8 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // 元に戻す等で表が小さくなったら、範囲外になった選択を外す
   useEffect(() => {
-    pruneSelection(viewRows.length, columnCount);
-  }, [viewRows.length, columnCount, pruneSelection]);
+    clampSelection(viewRows.length, columnCount);
+  }, [viewRows.length, columnCount, clampSelection]);
 
   // rowHeightまたは個別の行の高さが変更されたときにvirtualizerを再計算
   useEffect(() => {
@@ -997,7 +999,7 @@ export const EditableTable: FC<EditableTableProps> = ({
           onClearSelection={clearSelection}
           onCopy={handleCopyWrapper}
           onPaste={handlePasteWrapper}
-          selectedCellsCount={selectedCells.size}
+          selectedCellsCount={selectedCount}
         />
         <VscodeDivider className={tableStyles.divider} />
       </div>
@@ -1159,7 +1161,7 @@ export const EditableTable: FC<EditableTableProps> = ({
       </div>
       {isBulkEditOpen && (
         <TextInputDialog
-          title={`選択中の${selectedCells.size}セルを一括編集`}
+          title={`選択中の${selectedCount}セルを一括編集`}
           label="設定する値"
           onApply={applyBulkEdit}
           onCancel={closeBulkEdit}

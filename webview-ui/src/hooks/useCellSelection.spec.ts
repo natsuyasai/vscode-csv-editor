@@ -28,7 +28,7 @@ describe("useCellSelection", () => {
   it("初期状態では選択セルが空", () => {
     const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
 
-    expect(result.current.selectedCells.size).toBe(0);
+    expect(result.current.selectedCount).toBe(0);
   });
 
   it("handleCellMouseDownで単一セルを選択", () => {
@@ -38,8 +38,8 @@ describe("useCellSelection", () => {
       result.current.handleCellMouseDown(0, 0);
     });
 
-    expect(result.current.selectedCells.size).toBe(1);
-    expect(result.current.selectedCells.has("0-0")).toBe(true);
+    expect(result.current.selectedCount).toBe(1);
+    expect(result.current.isCellSelected(0, 0)).toBe(true);
   });
 
   it("handleCellMouseEnterで範囲選択", () => {
@@ -54,11 +54,11 @@ describe("useCellSelection", () => {
     });
 
     // 2x2の範囲が選択される
-    expect(result.current.selectedCells.size).toBe(4);
-    expect(result.current.selectedCells.has("0-0")).toBe(true);
-    expect(result.current.selectedCells.has("0-1")).toBe(true);
-    expect(result.current.selectedCells.has("1-0")).toBe(true);
-    expect(result.current.selectedCells.has("1-1")).toBe(true);
+    expect(result.current.selectedCount).toBe(4);
+    expect(result.current.isCellSelected(0, 0)).toBe(true);
+    expect(result.current.isCellSelected(0, 1)).toBe(true);
+    expect(result.current.isCellSelected(1, 0)).toBe(true);
+    expect(result.current.isCellSelected(1, 1)).toBe(true);
   });
 
   it("handleCellMouseUpで選択を終了", () => {
@@ -73,7 +73,7 @@ describe("useCellSelection", () => {
     });
 
     // 選択は維持されるが、isSelectingがfalseになる（内部状態）
-    expect(result.current.selectedCells.size).toBe(1);
+    expect(result.current.selectedCount).toBe(1);
   });
 
   // 仕様変更: window.prompt はVSCodeのwebviewで使えないため、値を引数で受け取る。
@@ -94,7 +94,7 @@ describe("useCellSelection", () => {
     expect(mockSetData).toHaveBeenCalled();
 
     // 選択がクリアされる
-    expect(result.current.selectedCells.size).toBe(0);
+    expect(result.current.selectedCount).toBe(0);
   });
 
   it("handleCopyで選択セルをクリップボードにコピー", async () => {
@@ -147,7 +147,7 @@ describe("useCellSelection", () => {
     expect(mockSetData).toHaveBeenCalled();
 
     // 仕様変更: 貼り付けた範囲(2x2)が選択される
-    expect(result.current.selectedCells.size).toBe(4);
+    expect(result.current.selectedCount).toBe(4);
   });
 
   it("選択セルがない場合、handleCopyは何もしない", async () => {
@@ -221,7 +221,7 @@ describe("useCellSelection", () => {
     });
 
     // 4つのセルが選択されているはず（2x2の範囲）
-    expect(result.current.selectedCells.size).toBe(4);
+    expect(result.current.selectedCount).toBe(4);
 
     await act(async () => {
       await result.current.handleCopy();

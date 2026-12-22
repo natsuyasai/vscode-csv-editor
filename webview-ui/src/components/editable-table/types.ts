@@ -30,7 +30,9 @@ declare module "@tanstack/react-table" {
     updateData?: (rowIndex: number, columnId: string, value: string) => void;
     selectedRowIndex?: number | null;
     setSelectedRowIndex?: (index: number | null) => void;
-    selectedCells?: Set<string>;
+    /** 表示位置のセルが選択範囲に含まれるか */
+    isCellSelected?: (row: number, col: number) => boolean;
+    selectedCount?: number;
     focusedCell?: { row: number; col: number } | null;
     setFocusedCell?: (cell: { row: number; col: number } | null) => void;
     clearSelection?: () => void;

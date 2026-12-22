@@ -31,7 +31,16 @@ const setup = (clipboardText: string) => {
   };
   const paste = () => act(() => result.current.handlePaste());
   const written = () => calls[0].cells.map((c) => `${c.rowIdx},${c.colIdx}=${c.value}`);
-  const selected = () => [...result.current.selectedCells].sort();
+  const selected = () => {
+    const range = result.current.selectionRange;
+    const keys: string[] = [];
+    for (let row = range?.startRow ?? 0; row <= (range?.endRow ?? -1); row++) {
+      for (let col = range?.startCol ?? 0; col <= (range?.endCol ?? -1); col++) {
+        keys.push(`${row}-${col}`);
+      }
+    }
+    return keys;
+  };
   return { result, calls, writes, select, paste, written, selected };
 };
 
@@ -131,14 +140,14 @@ describe("useCellSelection コピー", () => {
 
 describe("useCellSelection 削除と切り取り", () => {
   it("選択中の全セルを1回の書き込みで空にし、選択は残す", () => {
-    const { result, calls, select, written, selected } = setup("");
+    const { result, calls, select, written } = setup("");
     select([0, 0], [1, 1]);
 
     act(() => result.current.clearSelectedValues());
 
     expect(calls).toHaveLength(1);
     expect(written()).toEqual(["0,0=", "0,1=", "1,0=", "1,1="]);
-    expect(selected()).toHaveLength(4);
+    expect(result.current.selectedCount).toBe(4);
   });
 
   it("切り取りはコピーしてから空にする", async () => {

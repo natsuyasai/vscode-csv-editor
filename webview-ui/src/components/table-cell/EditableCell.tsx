@@ -34,8 +34,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   const rowIndex = props.table.options.meta?.getViewRowIndex?.(props.row.index) ?? props.row.index;
   const columnId = props.column.id;
   const columnIndex = columnId.startsWith("col") ? parseInt(columnId.substring(3)) : -1;
-  const cellKey = `${rowIndex}-${columnIndex}`;
-  const isInSelectedCells = props.table.options.meta?.selectedCells?.has(cellKey) ?? false;
+  const isInSelectedCells =
+    props.table.options.meta?.isCellSelected?.(rowIndex, columnIndex) ?? false;
 
   // focusedCellを安全に取得
   const meta = props.table.options.meta;
@@ -107,8 +107,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
         // Ctrl+Enter: 選択中のすべてのセルに同じ値を適用
         if (e.ctrlKey || e.metaKey) {
-          const selectedCells = props.table.options.meta?.selectedCells;
-          if (selectedCells && selectedCells.size > 1) {
+          if ((props.table.options.meta?.selectedCount ?? 0) > 1) {
             // 複数セルが選択されている場合は一括適用
             props.table.options.meta?.applyValueToSelectedCells?.(value);
           } else {
@@ -205,7 +204,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         // Deleteキー: 内容をクリアするが、編集モードには移行しない
         e.preventDefault();
         // 選択がある場合は、表のショートカットが選択中の全セルをまとめてクリアする
-        if ((props.table.options.meta?.selectedCells?.size ?? 0) > 0) return;
+        if ((props.table.options.meta?.selectedCount ?? 0) > 0) return;
         setValue("");
         props.table.options.meta?.updateData?.(props.row.index, props.column.id, "");
       } else if (e.key === "Backspace") {

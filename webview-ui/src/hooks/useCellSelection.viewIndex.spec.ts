@@ -45,8 +45,8 @@ describe("useCellSelection (表示位置とデータ位置が異なる場合)", 
   it("範囲選択の範囲計算は表示位置で行われる", () => {
     const { result } = renderHook(() => useCellSelection(data, setData, updateCells, toDataIndex));
     selectRange(result, [0, 0], [2, 1]);
-    expect(result.current.selectedCells.size).toBe(6);
-    expect(result.current.selectedCells.has("1-1")).toBe(true);
+    expect(result.current.selectedCount).toBe(6);
+    expect(result.current.isCellSelected(1, 1)).toBe(true);
   });
 
   it("コピーは表示位置の範囲に対応するデータを表示順でコピーする", async () => {
