@@ -140,6 +140,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCopy,
     handlePaste,
     clearSelection,
+    pruneSelection,
   } = useCellSelection(data, noopSetData, _updateCells, viewToDataIndex);
 
   // セルクリック時にfocusedCellも更新
@@ -514,6 +515,11 @@ export const EditableTable: FC<EditableTableProps> = ({
     setFocusedCell(null);
     clearMatches();
   }, [sorting, columnFilters, clearSelection, clearMatches]);
+
+  // 元に戻す等で表が小さくなったら、範囲外になった選択を外す
+  useEffect(() => {
+    pruneSelection(viewRows.length, columnCount);
+  }, [viewRows.length, columnCount, pruneSelection]);
 
   // rowHeightまたは個別の行の高さが変更されたときにvirtualizerを再計算
   useEffect(() => {

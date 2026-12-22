@@ -186,11 +186,12 @@ describe("EditableTable ソート中の表示位置整合性", () => {
     );
   });
 
-  it("ペーストが表示行数を超える分は無視される", async () => {
+  // 仕様変更: 表示の下端を超える分は無視せず、データの末尾に行を足す
+  it("ペーストが表示行数を超える分はデータの末尾に足される", async () => {
     const { setCSVArray } = setup();
     sortByNum();
     readText.mockResolvedValue("x\ny\nz\nw");
-    // 表示上 c(view1) から貼り付け → view1=c, view2=a のみ書き込み
+    // 表示上 c(view1) から貼り付け → view1=c, view2=a に書き込み、残りは末尾の行になる
     fireEvent.mouseDown(cellOf("c", 0));
     fireEvent.mouseUp(cellOf("c", 0));
     fireEvent.click(screen.getByText("paste"));
@@ -200,6 +201,8 @@ describe("EditableTable ソート中の表示位置整合性", () => {
         ["y", "3"],
         ["b", "1"],
         ["x", "2"],
+        ["z", ""],
+        ["w", ""],
       ])
     );
   });

@@ -163,22 +163,55 @@ export function useUpdateCsvArray(
     setCSVArrayAndPushHistory(newCsvArray);
   }
 
-  function updateCells(cells: Array<{ rowIdx: number; colIdx: number; value: string }>) {
+  /**
+   * 複数のセルを1回の履歴で書き換える。rowIdx はデータ行の位置。
+   * 表の範囲外への書き込みは無視する（不揃いな行を作らない）。
+   * `expand` を指定すると、足りない列を全行に、足りない行を末尾に足してから書き込む
+   */
+  function updateCells(
+    cells: Array<{ rowIdx: number; colIdx: number; value: string }>,
+    { expand = false }: { expand?: boolean } = {}
+  ) {
     if (csvArray.length === 0) {
       return;
     }
 
-    // 値が変わる行だけ、行IDを引き継いで作り直す。それ以外は同じ参照のまま使う
     const headerOffset = isIgnoreHeaderRow ? 0 : 1;
+    const columnCount = csvArray[0].length;
+    const requiredColumnCount = expand
+      ? cells.reduce((max, { colIdx }) => Math.max(max, colIdx + 1), columnCount)
+      : columnCount;
+    const requiredRowCount = expand
+      ? cells.reduce((max, { rowIdx }) => Math.max(max, rowIdx + 1 + headerOffset), csvArray.length)
+      : csvArray.length;
+
+    // 変わる行だけ、行IDを引き継いで作り直す。それ以外は同じ参照のまま使う
     const updatedCSVArray = [...csvArray];
     const copiedRows = new Set<number>();
 
+    if (requiredColumnCount > columnCount) {
+      csvArray.forEach((row, position) => {
+        const isHeaderRow = !isIgnoreHeaderRow && position === 0;
+        const added = Array<string>(requiredColumnCount - columnCount).fill(
+          isHeaderRow ? NEW_COLUMN_HEADER : ""
+        );
+        updatedCSVArray[position] = inheritRowId(row, [...row, ...added]);
+        copiedRows.add(position);
+      });
+    }
+    while (updatedCSVArray.length < requiredRowCount) {
+      copiedRows.add(updatedCSVArray.length);
+      updatedCSVArray.push(Array<string>(requiredColumnCount).fill(""));
+    }
+
     cells.forEach(({ rowIdx, colIdx, value }) => {
       const position = rowIdx + headerOffset;
-      if (rowIdx < 0 || position >= updatedCSVArray.length) {
-        return;
-      }
-      if (updatedCSVArray[position][colIdx] === value) {
+      const isOutOfRange =
+        rowIdx < 0 ||
+        position >= updatedCSVArray.length ||
+        colIdx < 0 ||
+        colIdx >= requiredColumnCount;
+      if (isOutOfRange || updatedCSVArray[position][colIdx] === value) {
         return;
       }
       if (!copiedRows.has(position)) {

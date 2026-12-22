@@ -1,8 +1,9 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 // シナリオの各ステップは別のテストとして実行されるため、自動 cleanup のない pure を使い、
 // シナリオの終わりに自分で cleanup する
-import { cleanup, fireEvent, render, screen } from "@testing-library/react/pure";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react/pure";
 import { useState } from "react";
+import type { CellAlignment } from "@/types";
 import { EditableTable } from "./EditableTable";
 
 // ステップの間で vi.fn の呼び出し記録は消えるため、ただの配列で記録する
@@ -21,6 +22,10 @@ vi.mock("../header/Header", () => ({
     onRedo: () => void;
     isEnabledUndo: boolean;
     isEnabledRedo: boolean;
+    onCopy?: () => void;
+    onPaste?: () => void;
+    onAlignmentChange?: (alignment: CellAlignment) => void;
+    selectedCellsCount?: number;
   }) => (
     <div>
       <button disabled={!props.isEnabledUndo} onClick={() => props.onUndo()}>
@@ -29,6 +34,14 @@ vi.mock("../header/Header", () => ({
       <button disabled={!props.isEnabledRedo} onClick={() => props.onRedo()}>
         redo
       </button>
+      <button onClick={() => props.onCopy?.()}>copy</button>
+      <button onClick={() => props.onPaste?.()}>paste</button>
+      <button
+        onClick={() => props.onAlignmentChange?.({ vertical: "center", horizontal: "right" })}
+      >
+        align-right
+      </button>
+      <span data-testid="selected-count">{props.selectedCellsCount}</span>
     </div>
   ),
 }));
@@ -56,7 +69,8 @@ const Harness = ({ initial }: { initial: string[][] }) => {
 
 const columnIndexOf = (name: string) => {
   const headers = Array.from(document.querySelectorAll("thead tr:first-child th"));
-  return headers.findIndex((th) => th.textContent?.trim() === name) - 1; // 先頭は行番号列
+  // ソート中は見出しに矢印が付くため取り除いて比べる。先頭は行番号列
+  return headers.findIndex((th) => th.textContent?.replace(/🔼|🔽/u, "").trim() === name) - 1;
 };
 /** 表示位置(1始まり)の行のセル */
 const cell = (rowNumber: number, columnIndex: number) => {
@@ -76,6 +90,39 @@ const editCell = (rowNumber: number, column: string, value: string) => {
   fireEvent.keyDown(textarea, { key: "Enter" });
 };
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+/** 直近に書き換えた表（元に戻すも含む） */
+const currentTable = () => recorder.commits.at(-1);
+
+/** 表示位置(1始まり)の行の範囲を、ドラッグと同じ操作で選択する */
+const selectCells = (fromRow: number, toRow: number, column: string) => {
+  const columnIndex = columnIndexOf(column);
+  fireEvent.mouseDown(cell(fromRow, columnIndex));
+  if (toRow !== fromRow) fireEvent.mouseEnter(cell(toRow, columnIndex));
+  fireEvent.mouseUp(cell(toRow, columnIndex));
+};
+
+const paste = async (text: string) => {
+  recorder.clipboard.text = text;
+  await act(async () => {
+    fireEvent.click(button("paste"));
+    await Promise.resolve();
+  });
+};
+
+const headerCell = (column: string) =>
+  screen.getByText(column, { selector: "th div" }).closest("th")!;
+const sortDescending = (column: string) => {
+  const header = screen.getByText(column, { selector: "th div" }).closest('[role="button"]')!;
+  fireEvent.focus(header);
+  fireEvent.click(header);
+  fireEvent.keyDown(header, { key: "Enter" });
+  fireEvent.keyDown(header, { key: "Enter" });
+};
+const styleOfColumn = (columnIndex: number) => {
+  const td = cell(1, columnIndex).closest("td")!;
+  return { width: td.style.width, textAlign: td.style.textAlign };
+};
 
 // jsdomでは要素サイズが0になり仮想スクロールが行を描画しないため、サイズを与える
 for (const [name, value] of [
@@ -160,6 +207,119 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
     And("元に戻すは使えない", () => {
       expect(button("undo").disabled).toBe(true);
+    });
+  });
+
+  Scenario("右端を超える貼り付けは全行に列を足す", ({ Given, When, Then, And }) => {
+    Given('1行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 1, "fruit");
+    });
+    When('"a\\tb\\tc" を貼り付ける', async () => {
+      await paste("a\tb\tc");
+    });
+    Then(
+      '表は "name,fruit,new column,new column / 1,a,b,c / 2,banana,, / 3,cherry,," になる',
+      () => {
+        expect(currentTable()).toEqual(
+          toTable("name,fruit,new column,new column / 1,a,b,c / 2,banana,, / 3,cherry,,")
+        );
+      }
+    );
+    And("貼り付けた範囲の 3 セルが選択されている", () => {
+      expect(screen.getByTestId("selected-count").textContent).toBe("3");
+    });
+    When("元に戻す", () => {
+      fireEvent.click(button("undo"));
+    });
+    Then('表は "name,fruit / 1,apple / 2,banana / 3,cherry" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1,apple / 2,banana / 3,cherry"));
+    });
+    And("元に戻すは使えない", () => {
+      expect(button("undo").disabled).toBe(true);
+    });
+    And("選択されているセルは 1 個である", () => {
+      expect(screen.getByTestId("selected-count").textContent).toBe("1");
+    });
+  });
+
+  Scenario("下端を超える貼り付けは行を足す", ({ Given, When, Then, And }) => {
+    Given('3行目の "fruit" のセルを選択している', () => {
+      selectCells(3, 3, "fruit");
+    });
+    When('"x\\ny" を貼り付ける', async () => {
+      await paste("x\ny");
+    });
+    Then('表は "name,fruit / 1,apple / 2,banana / 3,x / ,y" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1,apple / 2,banana / 3,x / ,y"));
+    });
+    And("貼り付けた範囲の 2 セルが選択されている", () => {
+      expect(screen.getByTestId("selected-count").textContent).toBe("2");
+    });
+    When("元に戻す", () => {
+      fireEvent.click(button("undo"));
+    });
+    Then('表は "name,fruit / 1,apple / 2,banana / 3,cherry" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1,apple / 2,banana / 3,cherry"));
+    });
+    And("元に戻すは使えない", () => {
+      expect(button("undo").disabled).toBe(true);
+    });
+  });
+
+  Scenario("ソート中に下端を超えた分はデータの末尾に足す", ({ Given, When, Then, And }) => {
+    Given('"fruit" 列を降順にソートしている', () => {
+      sortDescending("fruit");
+      expect(cell(1, 1).textContent).toBe("cherry");
+    });
+    And('3行目の "fruit" のセルを選択している', () => {
+      selectCells(3, 3, "fruit");
+    });
+    When('"x\\ny" を貼り付ける', async () => {
+      await paste("x\ny");
+    });
+    Then('表は "name,fruit / 1,x / 2,banana / 3,cherry / ,y" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1,x / 2,banana / 3,cherry / ,y"));
+    });
+  });
+
+  Scenario("列が足されても列の幅と文字寄せは同じ列に残る", ({ Given, When, Then, And }) => {
+    Given('"fruit" 列を幅 250px の右寄せにしている', () => {
+      const handle = headerCell("fruit").querySelector('[class*="headerResizeHandle"]')!;
+      fireEvent.mouseDown(handle, { clientX: 0 });
+      fireEvent.mouseMove(document, { clientX: 100 });
+      fireEvent.mouseUp(document);
+      const header = headerCell("fruit").querySelector('[role="button"]')!;
+      fireEvent.focus(header);
+      fireEvent.click(header);
+      fireEvent.click(button("align-right"));
+      expect(styleOfColumn(1)).toEqual({ width: "250px", textAlign: "right" });
+    });
+    And('1行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 1, "fruit");
+    });
+    When('"a\\tb" を貼り付ける', async () => {
+      await paste("a\tb");
+    });
+    Then('"fruit" 列は幅 250px の右寄せのままである', () => {
+      expect(styleOfColumn(1)).toEqual({ width: "250px", textAlign: "right" });
+    });
+    And("足された列は幅 150px の左寄せである", () => {
+      expect(styleOfColumn(2)).toEqual({ width: "150px", textAlign: "left" });
+    });
+  });
+
+  Scenario("値1つを複数セルに貼り付けると選択全体に入る", ({ Given, When, Then, And }) => {
+    Given('1行目から3行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 3, "fruit");
+    });
+    When('"kiwi" を貼り付ける', async () => {
+      await paste("kiwi");
+    });
+    Then('表は "name,fruit / 1,kiwi / 2,kiwi / 3,kiwi" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1,kiwi / 2,kiwi / 3,kiwi"));
+    });
+    And("貼り付けた範囲の 3 セルが選択されている", () => {
+      expect(screen.getByTestId("selected-count").textContent).toBe("3");
     });
   });
 });

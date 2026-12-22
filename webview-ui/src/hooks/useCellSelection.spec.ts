@@ -163,8 +163,8 @@ describe("useCellSelection", () => {
     // setDataが呼ばれる
     expect(mockSetData).toHaveBeenCalled();
 
-    // 選択がクリアされる
-    expect(result.current.selectedCells.size).toBe(0);
+    // 仕様変更: 貼り付けた範囲(2x2)が選択される
+    expect(result.current.selectedCells.size).toBe(4);
   });
 
   it("選択セルがない場合、handleCopyは何もしない", async () => {
