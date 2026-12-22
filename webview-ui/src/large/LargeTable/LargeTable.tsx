@@ -16,11 +16,11 @@ import { LargeCellEditor } from "./LargeCellEditor";
 import { isInRange } from "./largeSelection";
 import styles from "./LargeTable.module.scss";
 import { computeScrollScale, rowDomTop, toDomOffset, toVirtualOffset } from "./scrollScaling";
-import { useLargeClipboard, type LargeTableClipboard } from "./useLargeClipboard";
+import { useLargeRangeActions, type LargeTableClipboard } from "./useLargeRangeActions";
 import { useLargeSelection } from "./useLargeSelection";
 import { useLargeTableEditing } from "./useLargeTableEditing";
 
-export type { LargeTableClipboard } from "./useLargeClipboard";
+export type { LargeTableClipboard } from "./useLargeRangeActions";
 
 /** 行の高さ（通常モードの既定「normal」と同じ） */
 export const LARGE_ROW_HEIGHT = 40;
@@ -92,7 +92,7 @@ const sortIndicator = (sort: SortState | null, col: number) =>
  * - セルの選択（クリック・矢印キー・Tab）と矩形の範囲選択（ドラッグ・Shift+クリック・Shift+矢印キー）、
  *   セル・ヘッダーの編集、行の挿入・削除（行番号・セルの右クリックメニュー、Ctrl+Shift+I/B/D）。
  *   編集は source.applyOps に渡す（useLargeTableEditing.ts）。source が applyOps を持たない・readOnly のときは選択だけ
- * - 範囲の Ctrl+C / Ctrl+V（useLargeClipboard.ts。10万セルまで。readOnly のときはコピーだけ）
+ * - 範囲の Ctrl+C / Ctrl+X / Ctrl+V / Delete（useLargeRangeActions.ts。10万セルまで。readOnly のときはコピーだけ）
  * - 列の挿入・削除、行・列のドラッグ&ドロップ、オートフィルは出さない（大容量モードでは使えない）
  */
 export function LargeTable({
@@ -196,6 +196,14 @@ export function LargeTable({
   const editable = !readOnly && source.applyOps !== undefined;
   const cursor = useLargeSelection();
   const { focusedCell, selection, select, selectRange, pressCell, enterCell } = cursor;
+  const ranges = useLargeRangeActions({
+    source,
+    editable,
+    selection,
+    selectRange,
+    clipboard,
+    onNotice,
+  });
   const {
     editing,
     takeFocusRequest,
@@ -206,18 +214,15 @@ export function LargeTable({
     handleGridKeyDown,
     openRowMenu,
     rowMenu,
-  } = useLargeTableEditing({ source, cursor, editable, allocateHandle });
-  const { handleClipboardKey } = useLargeClipboard({
+  } = useLargeTableEditing({
     source,
+    cursor,
     editable,
-    selection,
-    isEditing: editing !== null,
-    selectRange,
-    clipboard,
-    onNotice,
+    allocateHandle,
+    clearSelection: ranges.clear,
   });
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!handleClipboardKey(e)) {
+    if (!ranges.handleClipboardKey(e, editing !== null)) {
       handleGridKeyDown(e);
     }
   };

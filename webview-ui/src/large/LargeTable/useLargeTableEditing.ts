@@ -7,7 +7,7 @@ import type { RowSource } from "../rowSource/RowSource";
 import { HEADER_ROW, moveCell, type CellPosition } from "./cellNavigation";
 import type { CommitMove } from "./LargeCellEditor";
 import { deleteRowOp, insertRowOp, setCellOp, setHeaderOp } from "./largeEditOps";
-import { extendCell } from "./largeSelection";
+import { extendCell, rangeCellCount } from "./largeSelection";
 import type { LargeSelection } from "./useLargeSelection";
 
 /** 編集中のセル（row が HEADER_ROW ならヘッダー） */
@@ -29,6 +29,8 @@ export interface UseLargeTableEditingOptions {
   /** false なら編集・挿入・削除をしない（選択の移動はできる） */
   editable: boolean;
   allocateHandle?: () => number;
+  /** 選択している範囲をまとめて空にする（useLargeRangeActions）。できなければ false */
+  clearSelection: () => boolean;
 }
 
 /** 行のメニューを開いた位置（itemIdx は行の表示位置） */
@@ -67,6 +69,7 @@ export function useLargeTableEditing({
   cursor,
   editable,
   allocateHandle,
+  clearSelection,
 }: UseLargeTableEditingOptions) {
   const { focusedCell, setFocusedCell, focusRequestRef, select } = cursor;
   const [editing, setEditingState] = useState<EditingCell | null>(null);
@@ -285,6 +288,10 @@ export function useLargeTableEditing({
         return;
       case "Delete": {
         e.preventDefault();
+        if (cursor.selection && rangeCellCount(cursor.selection) > 1) {
+          clearSelection();
+          return;
+        }
         const value = currentValue(cell);
         if (value !== undefined && value !== "") {
           sendValue(cell, "");

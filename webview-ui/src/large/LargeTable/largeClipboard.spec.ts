@@ -1,4 +1,4 @@
-import { buildPasteOps, planPaste } from "./largeClipboard";
+import { buildClearOps, buildPasteOps, planPaste, sliceRangeRows } from "./largeClipboard";
 
 const bounds = { rowCount: 10, colCount: 4 };
 
@@ -107,5 +107,26 @@ describe("buildPasteOps（行の置き換え）", () => {
   test("取り寄せた行が足りなければ（行が減った）その行までにする", () => {
     const ops = buildPasteOps({ rows: [["1", "a", "b", "c"]], handles: [11] }, plan, 4);
     expect(ops).toEqual([{ type: "setRow", handle: 11, row: ["1", "X", "Y", "c"] }]);
+  });
+});
+
+describe("範囲の消去・切り取り", () => {
+  const target = {
+    rows: [["1", "a", "b"], ["2"], ["3", "", ""]],
+    handles: [11, 12, 13],
+  };
+
+  test("範囲の列で切り、列が足りない分は空のセルにする", () => {
+    expect(sliceRangeRows(target.rows, { startCol: 1, endCol: 3 })).toEqual([
+      ["a", "b"],
+      ["", ""],
+      ["", ""],
+    ]);
+  });
+
+  test("範囲の列を空にする setRow を作り、空にするものが無い行は書き換えない", () => {
+    expect(buildClearOps(target, { startCol: 1, endCol: 3 }, 3)).toEqual([
+      { type: "setRow", handle: 11, row: ["1", "", ""] },
+    ]);
   });
 });

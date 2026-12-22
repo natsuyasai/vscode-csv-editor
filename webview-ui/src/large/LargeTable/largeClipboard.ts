@@ -1,4 +1,4 @@
-import type { LargeOp } from "@message/largeMessages";
+import type { LargeOp, LargeRange } from "@message/largeMessages";
 import type { CellPosition, GridBounds } from "./cellNavigation";
 
 /**
@@ -68,9 +68,30 @@ export function buildPasteOps(
     plan.values[i].forEach((value, j) => {
       next[plan.startCol + j] = value;
     });
-    if (next.some((value, c) => value !== base[c])) {
+    // 列が足りない行の、無いセルを空にするだけなら書き換えない
+    if (next.some((value, c) => value !== (base[c] ?? ""))) {
       ops.push({ type: "setRow", handle: target.handles[i], row: next });
     }
   }
   return ops;
+}
+
+/** 取り寄せた行を範囲の列で切る（列が足りない分は空のセル） */
+export function sliceRangeRows(
+  rows: readonly (readonly string[])[],
+  { startCol, endCol }: Pick<LargeRange, "startCol" | "endCol">
+): string[][] {
+  return rows.map((row) =>
+    Array.from({ length: endCol - startCol }, (_, i) => row[startCol + i] ?? "")
+  );
+}
+
+/** 取り寄せた範囲の行（range.startRow から順）の、範囲の列のセルを空にする setRow を作る */
+export function buildClearOps(
+  target: { rows: readonly (readonly string[])[]; handles: readonly number[] },
+  { startCol, endCol }: Pick<LargeRange, "startCol" | "endCol">,
+  colCount: number
+): LargeOp[] {
+  const blank = Array.from({ length: endCol - startCol }, () => "");
+  return buildPasteOps(target, { startCol, values: target.rows.map(() => blank) }, colCount);
 }

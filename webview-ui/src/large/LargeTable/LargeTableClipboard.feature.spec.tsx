@@ -148,7 +148,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     });
     return notPrevented;
   };
-  const pressCtrl = async (key: "c" | "v", target: Element = focused()) => {
+  const pressCtrl = async (key: "c" | "x" | "v", target: Element = focused()) => {
     const notPrevented = press(target, key, { ctrlKey: true });
     await settle();
     return notPrevented;
@@ -159,6 +159,16 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       fireEvent.mouseUp(element, init);
       fireEvent.click(element, init);
     });
+  };
+  /** from のセルから to のセルまでを Shift+クリックで選択する */
+  const selectCells = (from: [number, string], to: [number, string]) => {
+    clickCell(cellOf(...from));
+    clickCell(cellOf(...to), { shiftKey: true });
+  };
+  const pressDelete = async () => {
+    const notPrevented = press(focused(), "Delete");
+    await settle();
+    return notPrevented;
   };
   /** 選択されているセルを「行番号:列名」で返す（描画されている行のみ） */
   const selectedCells = () =>
@@ -442,6 +452,141 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     Then("編集の操作は送られない", () => {
       expect(applied()).toEqual([]);
       expect(clipboardCalls.read).toBe(0);
+    });
+  });
+
+  Scenario("Delete キーは選択した範囲すべてを1回の編集で空にする", ({ Given, When, Then, And }) => {
+    Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+    When("2行目の「name」列のセルから3行目の「memo」列のセルまでを選択して Delete を押す", async () => {
+      selectCells([2, "name"], [3, "memo"]);
+      expect(await pressDelete()).toBe(false);
+    });
+    Then("2行目と3行目の「name」列と「memo」列を空にする操作が1回の編集として送られる", () => {
+      expect(applied()).toHaveLength(1);
+      expect(applied()[0].ops).toEqual([
+        { type: "setRow", handle: 2, row: ["2", "", ""] },
+        { type: "setRow", handle: 3, row: ["3", "", ""] },
+      ] satisfies LargeOp[]);
+    });
+    And("2行目から3行目の「name」列から「memo」列までの選択は変わらない", () => {
+      expect(selectedCells()).toEqual(cellsOf([2, 3], ["name", "memo"]));
+    });
+  });
+
+  Scenario("未取得の行を含む範囲も Delete で空にできる", ({ Given, When, Then }) => {
+    let before = 0;
+    Given("100行の大容量ファイルを、表示している行だけ取得した状態で表示している", async () => {
+      await show(rowsOf(100));
+      expect(source.getRow(39)).toBeUndefined();
+    });
+    When("1行目から100行目の「name」列を選択して Delete を押す", async () => {
+      clickCell(cellOf(1, "name"));
+      scrollTo(100 * 40);
+      await settle();
+      clickCell(cellOf(100, "name"), { shiftKey: true });
+      before = sent.length;
+      await pressDelete();
+    });
+    Then("100行の「name」列を空にする操作が1回の編集として送られる", () => {
+      expect(applied(before)).toHaveLength(1);
+      expect(applied(before)[0].ops).toEqual(
+        Array.from({ length: 100 }, (_, i) => ({
+          type: "setRow",
+          handle: i + 1,
+          row: [String(i + 1), "", `m${String(i + 1)}`],
+        }))
+      );
+    });
+  });
+
+  Scenario(
+    "10万セルを超える範囲は消せず、切り取れず、メッセージが出る",
+    ({ Given, When, Then, And }) => {
+      let before = 0;
+      Given("6万行の大容量ファイルを表示している", () => show(rowsOf(60_000)));
+      When(
+        "1行目の「id」列のセルから末尾の行の「name」列のセルまでを選択して Delete を押す",
+        async () => {
+          clickCell(cellOf(1, "id"));
+          scrollTo(60_000 * 40);
+          await settle();
+          clickCell(cellOf(60_000, "name"), { shiftKey: true });
+          before = sent.length;
+          await pressDelete();
+        }
+      );
+      Then("10万セルまでしか消せないことが知らされる", () => {
+        expect(notices.at(-1)).toMatch(/消せる.*10万セル.*120,000/);
+      });
+      When("Ctrl+X を押す", async () => {
+        await pressCtrl("x");
+      });
+      Then("10万セルまでしか切り取れないことが知らされる", () => {
+        expect(notices.at(-1)).toMatch(/切り取れる.*10万セル.*120,000/);
+      });
+      And("編集の操作は送られず、クリップボードも変わらない", () => {
+        expect(sent.slice(before)).toEqual([]);
+        expect(clipboardCalls.write).toBe(0);
+      });
+    }
+  );
+
+  Scenario(
+    "Ctrl+X は選択した範囲をコピーしてから1回の編集で空にする",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+      When(
+        "1行目の「name」列のセルから2行目の「memo」列のセルまでを選択して Ctrl+X を押す",
+        async () => {
+          selectCells([1, "name"], [2, "memo"]);
+          expect(await pressCtrl("x")).toBe(false);
+        }
+      );
+      Then("クリップボードにその範囲の TSV が書き込まれる", () => {
+        expect(clipboardText).toBe("n1\tm1\nn2\tm2");
+      });
+      And("選択した範囲を空にする操作が1回の編集として送られる", () => {
+        expect(applied()).toHaveLength(1);
+        expect(applied()[0].ops).toEqual([
+          { type: "setRow", handle: 1, row: ["1", "", ""] },
+          { type: "setRow", handle: 2, row: ["2", "", ""] },
+        ] satisfies LargeOp[]);
+      });
+    }
+  );
+
+  Scenario("クリップボードへの書き込みに失敗した切り取りは何も消さない", ({ Given, When, Then, And }) => {
+    Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+    And("クリップボードへの書き込みが失敗する", () => {
+      clipboard.writeText = () => Promise.reject(new Error("denied"));
+    });
+    When("2行目の「name」列のセルを選択して Cmd+X を押す", async () => {
+      clickCell(cellOf(2, "name"));
+      press(focused(), "x", { metaKey: true });
+      await settle();
+    });
+    Then("切り取りできなかったことが知らされる", () => {
+      expect(notices.at(-1)).toBe("切り取りできませんでした: denied");
+    });
+    And("編集の操作は送られず、2行目の「name」列は元のまま", () => {
+      expect(applied()).toEqual([]);
+      expect(cellOf(2, "name")).toHaveTextContent("n2");
+    });
+  });
+
+  Scenario("インデックス作成中は Delete と Ctrl+X で消せない", ({ Given, When, Then }) => {
+    Given("5行の大容量ファイルを読み取り専用で表示している", () => show(rowsOf(5), true));
+    When(
+      "1行目の「id」列のセルから2行目の「name」列のセルまでを選択して Delete と Ctrl+X を押す",
+      async () => {
+        selectCells([1, "id"], [2, "name"]);
+        await pressDelete();
+        await pressCtrl("x");
+      }
+    );
+    Then("編集の操作は送られない", () => {
+      expect(applied()).toEqual([]);
+      expect(clipboardCalls.write).toBe(0);
     });
   });
 });
