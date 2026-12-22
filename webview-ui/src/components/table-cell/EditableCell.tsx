@@ -141,6 +141,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
+      // 右クリックは選択中の範囲を崩さない
+      if (e.button !== 0 && isInSelectedCells) return;
       if (columnIndex >= 0) {
         // Shiftキーが押されている場合は範囲選択
         if (e.shiftKey) {
@@ -152,7 +154,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         }
       }
     },
-    [columnIndex, rowIndex, props.table.options.meta]
+    [columnIndex, rowIndex, isInSelectedCells, props.table.options.meta]
   );
 
   const handleMouseEnter = useCallback(() => {

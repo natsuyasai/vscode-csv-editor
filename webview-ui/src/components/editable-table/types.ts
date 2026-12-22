@@ -28,6 +28,8 @@ declare module "@tanstack/react-table" {
   > {
     /* eslint-enable @typescript-eslint/no-unused-vars */
     updateData?: (rowIndex: number, columnId: string, value: string) => void;
+    /** 行(データ位置)の右クリックメニューを開く */
+    openRowContextMenu?: (rowIndex: number, top: number, left: number) => void;
     /** 表示位置の行が選択範囲に含まれるか */
     isRowInSelection?: (row: number) => boolean;
     /** 表示位置のセルが選択範囲に含まれるか */

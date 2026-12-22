@@ -14,6 +14,16 @@ type CellUpdate = { rowIdx: number; colIdx: number; value: string };
 
 type NewSelection = GridSelection["request"];
 
+/** 行・列の挿入/削除の後の表で選択する範囲 */
+export interface NextViewSelection {
+  range: CellRange;
+  activeCol: number;
+  coversAllRows?: boolean;
+  coversAllColumns?: boolean;
+  /** 範囲の行がどれか分かる場合の行ID（並び替えで離れた位置に移っても追える） */
+  rowIds?: readonly string[];
+}
+
 const singleSelection = (cell: CellPosition, request: NewSelection): GridSelection => ({
   anchor: cell,
   focus: cell,
@@ -108,6 +118,21 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
         followSelection(old, { prevRowIds: view.rowIds, rowIds, columnCount, isRowInData })
     );
   };
+
+  // 行・列の挿入/削除の後の表の位置で選択する（現在の表の行IDは記録しない）
+  const selectInNextView = useCallback(
+    ({ range, activeCol, rowIds, ...kind }: NextViewSelection) => {
+      const anchor = { row: range.startRow, col: range.startCol, rowId: rowIds?.[0] };
+      setSelection({
+        ...kind,
+        anchor,
+        focus: { row: range.endRow, col: range.endCol, rowId: rowIds?.at(-1) },
+        active: { ...anchor, col: activeCol },
+        request: { focus: true, reveals: "active" },
+      });
+    },
+    []
+  );
 
   // 矩形を選択する（始点は左上）
   const selectRange = useCallback(
@@ -426,6 +451,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     selectAll,
     selectRows,
     selectColumns,
+    selectInNextView,
     collapseToActive,
     activateCell,
     selectionRange,
