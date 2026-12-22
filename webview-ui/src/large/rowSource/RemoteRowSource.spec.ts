@@ -498,5 +498,50 @@ describe("RemoteRowSource", () => {
       source.applyOps([]);
       expect(sent).toHaveLength(0);
     });
+
+    it("大量の行の挿入でも例外を出さずにキャッシュへ反映する", () => {
+      const { source } = loaded();
+      const handles = Array.from({ length: 200_000 }, (_, i) => -(i + 1));
+      source.applyOps([
+        { type: "insertRows", beforeHandle: null, handles, rows: handles.map(() => ["n"]) },
+      ]);
+      expect(source.rowCount).toBe(200_030);
+      expect(source.getRow(30)).toEqual(["n"]);
+      expect(source.getHandle(200_029)).toBe(-200_000);
+    });
+
+    it("飛び飛びの複数の行の削除は、残りの行を詰める", () => {
+      const { source } = loaded();
+      source.applyOps([{ type: "deleteRows", handles: [3, 4, 20] }]);
+      expect(source.rowCount).toBe(27);
+      expect(source.getRow(3)).toEqual(["v5", "x"]);
+      expect(source.getRow(17)).toEqual(["v19", "x"]);
+      expect(source.getRow(18)).toEqual(["v21", "x"]);
+      expect(source.getHandle(26)).toBe(29);
+    });
+
+    it("数万件の置き換えと削除をまとめて反映しても、短い時間で終わる", () => {
+      // 100行のページ×1000で10万行を取得済みにする
+      const { source, requests, respond } = createSource({
+        rowCount: 100_000,
+        pageSize: 100,
+        maxCachedPages: 1000,
+      });
+      source.ensureRange(0, 100_000);
+      for (const request of requests()) {
+        respond(request);
+      }
+      const handles = Array.from({ length: 50_000 }, (_, i) => i);
+      const started = performance.now();
+      source.applyOps(
+        handles.map((handle) => ({ type: "setRow" as const, handle, row: ["edited", "y"] }))
+      );
+      expect(source.getRow(49_999)).toEqual(["edited", "y"]);
+      expect(source.getRow(50_000)).toEqual(["v50000", "x"]);
+      source.applyOps([{ type: "deleteRows", handles }]);
+      expect(source.rowCount).toBe(50_000);
+      expect(source.getRow(0)).toEqual(["v50000", "x"]);
+      expect(performance.now() - started).toBeLessThan(2000);
+    });
   });
 });
