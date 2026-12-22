@@ -230,12 +230,46 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     And('"num" 列のヘッダーのソート表示は "なし" である', () => expectSortIndicator("num", "なし"));
   });
 
-  Scenario("桁数の異なる数字の列は文字列の辞書順で並ぶ", ({ Given, When, Then }) => {
-    Given('"name,num\\na,3\\nb,12\\nc,1\\nd,2" の表を表示している', () =>
-      givenTable("name,num\\na,3\\nb,12\\nc,1\\nd,2")
+  Scenario("行数の少ない表でも桁数の異なる数値は数の大小で並ぶ", ({ Given, When, Then }) => {
+    Given('"name,num\\na,10\\nb,100\\nc,2\\nd,9" の表を表示している', () =>
+      givenTable("name,num\\na,10\\nb,100\\nc,2\\nd,9")
     );
     When('"num" 列のヘッダーで 1 回ソートを切り替える', () => toggleSortOnce("num"));
-    Then('表示されている行の name 列は "c,b,d,a" の順である', () => expectNameOrder("c,b,d,a"));
+    Then('表示されている行の name 列は "c,d,a,b" の順である', () => expectNameOrder("c,d,a,b"));
+  });
+
+  Scenario("負数と小数と指数は数の大小で並ぶ", ({ Given, When, Then }) => {
+    Given('"name,num\\na,-1.5\\nb,0.5\\nc,-10\\nd,1e1\\ne,1.25" の表を表示している', () =>
+      givenTable("name,num\\na,-1.5\\nb,0.5\\nc,-10\\nd,1e1\\ne,1.25")
+    );
+    When('"num" 列のヘッダーで 1 回ソートを切り替える', () => toggleSortOnce("num"));
+    Then('表示されている行の name 列は "c,a,b,e,d" の順である', () => expectNameOrder("c,a,b,e,d"));
+  });
+
+  ScenarioOutline(
+    "数値と文字列と空のセルが混ざる列では空が常に末尾になる",
+    ({ Given, When, Then }, vars) => {
+      Given('"name,num\\na,\\nb,2\\nc,text\\nd, \\ne,1" の表を表示している', () =>
+        givenTable("name,num\\na,\\nb,2\\nc,text\\nd, \\ne,1")
+      );
+      When('"num" 列のヘッダーで <回数> 回ソートを切り替える', () => {
+        const count = Number(vars["回数"]);
+        for (let i = 0; i < count; i++) toggleSortOnce("num");
+      });
+      Then('表示されている行の name 列は "<順序>" の順である', () =>
+        expectNameOrder(String(vars["順序"]))
+      );
+    }
+  );
+
+  Scenario("文字列は大文字小文字を区別しない自然順で並ぶ", ({ Given, When, Then }) => {
+    Given('"name,num\\nitem10,1\\nItem2,2\\nitem1,3\\nApple,4" の表を表示している', () =>
+      givenTable("name,num\\nitem10,1\\nItem2,2\\nitem1,3\\nApple,4")
+    );
+    When('"name" 列のヘッダーで 1 回ソートを切り替える', () => toggleSortOnce("name"));
+    Then('表示されている行の name 列は "Apple,item1,Item2,item10" の順である', () =>
+      expectNameOrder("Apple,item1,Item2,item10")
+    );
   });
 
   Scenario(

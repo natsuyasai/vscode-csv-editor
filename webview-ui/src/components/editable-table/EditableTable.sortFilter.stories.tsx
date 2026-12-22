@@ -8,8 +8,7 @@ import { EditableTable } from "@/components/editable-table/EditableTable";
  * データ順: a(3), b(9), c(1), d(2)
  * num昇順ソート後の表示順: c(1), d(2), a(3), b(9)
  *
- * 注意: ソートは TanStack Table の auto 判定で、行数が少ないと文字列比較になる
- * (桁数の異なる値は数値順にならない)。このためソート用データは1桁の数値に揃えている。
+ * ソートの比較の規則は @shared/sort/cellSort（数値は数の大小で並ぶ）。
  */
 const meta = {
   title: "components/editable-table/EditableTable/SortFilter",

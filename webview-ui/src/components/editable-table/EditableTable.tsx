@@ -37,6 +37,7 @@ import { EditableCell } from "../table-cell/EditableCell";
 import { RowIndexCell } from "../table-cell/RowIndexCell";
 import { FilterInput } from "../table-header/FilterInput";
 import { HeaderCell } from "../table-header/HeaderCell";
+import { cellSortFn } from "./cellSortFn";
 import tableStyles from "./EditableTable.module.scss";
 import { buildRowData } from "./rowData";
 import {
@@ -46,7 +47,6 @@ import {
 } from "./rowIndexMapper";
 import { editableTableFeatures, type EditableTableFeatures } from "./tableFeatures";
 import type { EditableTableProps, RowData } from "./types";
-import { v8CompatAutoSortFn } from "./v8CompatSort";
 
 // データの正本は csvArray で、編集は常に updateCells 等のコールバック経由で行うため、
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
@@ -384,8 +384,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         header: isIgnoreHeaderRow ? "" : header,
         enableResizing: true,
         enableSorting: true,
-        // v8 の既定(sortingFn: "auto")と同じ並びにする（v9 は自動判定の標本が変わったため）
-        sortFn: v8CompatAutoSortFn,
+        sortFn: cellSortFn,
         cell: EditableCell,
         size: getColumnWidth(index),
       });
