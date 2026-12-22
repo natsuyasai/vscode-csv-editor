@@ -60,10 +60,13 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
     }
   }, [isEditing]);
 
-  // focusedCellが変更されたときにフォーカスを当てる
+  // アクティブセルになったときと編集を終えたときにフォーカスを当てる。
+  // 並び替えやフィルターでアクティブセルが移った場合に備え、表の外の部品からはフォーカスを奪わない
   useEffect(() => {
-    if (isFocused && !isEditing && cellRef.current) {
-      cellRef.current.focus();
+    if (!isFocused || isEditing) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.closest("td") !== null) {
+      cellRef.current?.focus({ preventScroll: true });
     }
   }, [isFocused, isEditing]);
 
@@ -101,38 +104,32 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       if (isImeComposing(e)) {
         return;
       }
-      if (e.key === "Enter" && !e.shiftKey) {
+      const meta = props.table.options.meta;
+      // 編集を確定して移る
+      const commitAndMove = (move: "down" | "next" | "previous") => {
         e.preventDefault();
         setIsEditing(false);
+        meta?.updateData?.(props.row.index, props.column.id, value);
+        meta?.moveAfterEdit?.(rowIndex, columnIndex, move);
+      };
 
+      if (e.key === "Enter" && e.altKey) {
+        // Alt+Enter: カーソル位置に改行を入れる（Shift+Enterは標準の改行のまま）
+        e.preventDefault();
+        const textarea = e.currentTarget;
+        textarea.setRangeText("\n", textarea.selectionStart, textarea.selectionEnd, "end");
+        setValue(textarea.value);
+      } else if (e.key === "Enter" && !e.shiftKey) {
         // Ctrl+Enter: 選択中のすべてのセルに同じ値を適用
-        if (e.ctrlKey || e.metaKey) {
-          if ((props.table.options.meta?.selectedCount ?? 0) > 1) {
-            // 複数セルが選択されている場合は一括適用
-            props.table.options.meta?.applyValueToSelectedCells?.(value);
-          } else {
-            // 単一セルの場合は通常の更新
-            props.table.options.meta?.updateData?.(props.row.index, props.column.id, value);
-          }
+        if ((e.ctrlKey || e.metaKey) && (meta?.selectedCount ?? 0) > 1) {
+          e.preventDefault();
+          setIsEditing(false);
+          meta?.applyValueToSelectedCells?.(value);
         } else {
-          // 通常のEnter: 現在のセルのみ更新
-          props.table.options.meta?.updateData?.(props.row.index, props.column.id, value);
-
-          // 編集モードを抜けた後、下のセルにフォーカスを移動
-          const totalRows = props.table.getRowModel().rows.length;
-          const nextRowIndex = rowIndex + 1;
-
-          if (nextRowIndex < totalRows && columnIndex >= 0) {
-            // 選択状態をクリア
-            props.table.options.meta?.clearSelection?.();
-
-            // 下のセルが存在する場合選択を移動
-            props.table.options.meta?.setFocusedCell?.({
-              row: nextRowIndex,
-              col: columnIndex,
-            });
-          }
+          commitAndMove("down");
         }
+      } else if (e.key === "Tab") {
+        commitAndMove(e.shiftKey ? "previous" : "next");
       } else if (e.key === "Escape") {
         e.preventDefault();
         setValue(initialValue);
@@ -150,6 +147,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
         // Shiftキーが押されている場合は範囲選択
         if (e.shiftKey) {
+          // アクティブセル(始点)からフォーカスを移さない
+          e.preventDefault();
           props.table.options.meta?.handleShiftClick?.(rowIndex, columnIndex);
         } else {
           props.table.options.meta?.handleCellMouseDown?.(rowIndex, columnIndex);
@@ -175,24 +174,15 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   }, [props.table.options.meta]);
 
   const handleFocus = useCallback(() => {
-    // フォーカスを受け取った時にfocusedCellを更新
-    // 注: clearSelectionは呼ばない（矢印キーでの範囲選択を維持するため）
     if (columnIndex >= 0) {
-      // 新しいフォーカスセルを設定
-      const setFocusedCellFn = props.table.options.meta?.setFocusedCell;
-      setFocusedCellFn?.({ row: rowIndex, col: columnIndex });
+      props.table.options.meta?.activateCell?.(rowIndex, columnIndex);
     }
   }, [columnIndex, rowIndex, props.table.options.meta]);
 
   const handleCellKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === "Tab") {
-        // Tabキー: 選択をクリア（ブラウザのデフォルト動作でフォーカス移動）
-        const clearSelectionFn = props.table.options.meta?.clearSelection;
-        clearSelectionFn?.();
-        // デフォルト動作を許可（次のセルへフォーカス移動）
-        return;
-      } else if (isImeInputStart(e)) {
+      // 移動キー(矢印・Tabなど)は表全体で扱う
+      if (isImeInputStart(e)) {
         // IME入力開始: preventDefaultせず、空の編集状態に移行してIMEの変換をtextareaへ引き継ぐ
         setValue("");
         setIsEditing(true);

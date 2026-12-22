@@ -5,7 +5,7 @@ import {
   SortingState,
   ColumnFiltersState,
 } from "@tanstack/react-table";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { VscodeDivider } from "@vscode-elements/react-elements";
 import {
   Dispatch,
@@ -19,11 +19,13 @@ import {
 } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
+import { useActiveCellView } from "@/hooks/useActiveCellView";
 import { useAutoFill } from "@/hooks/useAutoFill";
 import { useCellSelection } from "@/hooks/useCellSelection";
 import { useColumnAlignment } from "@/hooks/useColumnAlignment";
 import { useColumnResize } from "@/hooks/useColumnResize";
 import { useContextMenus } from "@/hooks/useContextMenus";
+import { useGridNavigation, type AfterEditMove } from "@/hooks/useGridNavigation";
 import { useHeaderAction } from "@/hooks/useHeaderAction";
 import { useHeaderEditing } from "@/hooks/useHeaderEditing";
 import { KeyboardShortcut, useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -31,7 +33,7 @@ import { useRowResize } from "@/hooks/useRowResize";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
-import { isOutsideTableNavigation } from "@/utilities/keyboardTarget";
+import type { CellPosition } from "@/utilities/gridSelection";
 import { PortalManager } from "../common/PortalManager";
 import { TextInputDialog } from "../common/TextInputDialog";
 import { Header } from "../header/Header";
@@ -53,6 +55,9 @@ import { v8CompatAutoSortFn } from "./v8CompatSort";
 // データの正本は csvArray で、編集は常に updateCells 等のコールバック経由で行うため、
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
 const noopSetData: Dispatch<SetStateAction<RowData[]>> = () => {};
+
+/** 行番号列の幅 */
+const ROW_INDEX_COLUMN_WIDTH = 40;
 
 export const EditableTable: FC<EditableTableProps> = ({
   csvArray,
@@ -133,12 +138,20 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // セル選択機能
   const {
+    selection,
+    selectionRange,
     selectedCount,
     isCellSelected,
-    handleCellMouseDown: _handleCellMouseDown,
+    select,
+    extendTo,
+    moveActive,
+    selectAll,
+    collapseToActive,
+    activateCell,
+    handleCellMouseDown,
     handleCellMouseEnter,
     handleCellMouseUp,
-    handleShiftClick: _handleShiftClick,
+    handleShiftClick,
     handleBulkEdit,
     handleCopy,
     handleCut,
@@ -148,23 +161,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     clampSelection,
   } = useCellSelection(data, noopSetData, _updateCells, viewToDataIndex);
 
-  // セルクリック時にfocusedCellも更新
-  const handleCellMouseDown = useCallback(
-    (row: number, col: number) => {
-      setFocusedCell({ row, col });
-      _handleCellMouseDown(row, col);
-    },
-    [_handleCellMouseDown]
-  );
-
-  // Shift+クリック時にもfocusedCellを更新
-  const handleShiftClick = useCallback(
-    (row: number, col: number) => {
-      setFocusedCell({ row, col });
-      _handleShiftClick(row, col);
-    },
-    [_handleShiftClick]
-  );
+  const activeCell = selection?.active ?? null;
+  // セル編集後の移動は表の行数が必要なため後で設定し、セルへは ref 経由で渡す
+  const moveAfterEditRef = useRef<((from: CellPosition, move: AfterEditMove) => void) | null>(null);
 
   // オートフィル機能
   const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
@@ -177,7 +176,6 @@ export const EditableTable: FC<EditableTableProps> = ({
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
   const [focusedColumnIndex, setFocusedColumnIndex] = useState<number | null>(null);
-  const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
 
   // 列の配置調整機能
   const {
@@ -344,7 +342,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         id: ROW_IDX_KEY,
         accessorKey: ROW_IDX_KEY,
         header: "",
-        size: 40,
+        size: ROW_INDEX_COLUMN_WIDTH,
         enableResizing: false,
         enableSorting: false,
         cell: (props) => {
@@ -434,8 +432,10 @@ export const EditableTable: FC<EditableTableProps> = ({
       setSelectedRowIndex,
       isCellSelected,
       selectedCount,
-      focusedCell,
-      setFocusedCell,
+      focusedCell: activeCell,
+      activateCell,
+      // moveAfterEdit は表の行数が分かる後で定義する
+      moveAfterEdit: (row, col, move) => moveAfterEditRef.current?.({ row, col }, move),
       clearSelection,
       handleCellMouseDown,
       handleCellMouseEnter,
@@ -466,6 +466,27 @@ export const EditableTable: FC<EditableTableProps> = ({
   // ヘッダーツールバー領域の参照（列選択解除の対象外にするため）
   const headerWrapperRef = useRef<HTMLDivElement>(null);
 
+  // 固定ヘッダー（列見出し・フィルター行）の高さを測るための参照
+  const theadRef = useRef<HTMLTableSectionElement>(null);
+
+  // アクティブセルの行は画面外でも描画し、フォーカスが失われないようにする
+  const activeRowIndex = activeCell?.row;
+  const extractRows = useCallback(
+    (range: Range) => {
+      const indexes = defaultRangeExtractor(range);
+      if (
+        activeRowIndex !== undefined &&
+        activeRowIndex < range.count &&
+        !indexes.includes(activeRowIndex)
+      ) {
+        indexes.push(activeRowIndex);
+        indexes.sort((a, b) => a - b);
+      }
+      return indexes;
+    },
+    [activeRowIndex]
+  );
+
   // 行の仮想化
   // 行の高さは行の実体(データ位置)に紐づくため、表示位置からデータ位置へ変換して取得する
   const rowVirtualizer = useVirtualizer({
@@ -473,6 +494,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     getScrollElement: () => tableContainerRef.current,
     estimateSize: (index) => getRowHeight(viewRows[index]?.index ?? index),
     overscan: 10,
+    rangeExtractor: extractRows,
+    // 固定ヘッダーの高さだけ表示領域が狭いため、下端に合わせるスクロールはその分多く進める
+    scrollPaddingEnd: theadRef.current?.offsetHeight ?? 0,
   });
 
   // 表示位置の行へスクロール（個別の行高さは仮想スクローラが反映する）
@@ -503,11 +527,10 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCellMouseUp();
   });
 
-  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・フォーカス・検索結果は
+  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・検索結果は
   // 別の行を指してしまうため破棄する
   useEffect(() => {
     clearSelection();
-    setFocusedCell(null);
     clearMatches();
   }, [sorting, columnFilters, clearSelection, clearMatches]);
 
@@ -638,24 +661,23 @@ export const EditableTable: FC<EditableTableProps> = ({
     if (selectedRowIndex !== null) {
       return selectedRowIndex;
     }
-    if (focusedCell !== null) {
-      return rowIndexMapperRef.current.toDataIndex(focusedCell.row) ?? null;
+    if (activeCell !== null) {
+      return rowIndexMapperRef.current.toDataIndex(activeCell.row) ?? null;
     }
     return null;
-  }, [selectedRowIndex, focusedCell]);
+  }, [selectedRowIndex, activeCell]);
 
   const resolveTargetColumnIndex = useCallback((): number | null => {
     if (selectedColumnIndex !== null) {
       return selectedColumnIndex;
     }
-    return focusedCell?.col ?? null;
-  }, [selectedColumnIndex, focusedCell]);
+    return activeCell?.col ?? null;
+  }, [selectedColumnIndex, activeCell]);
 
   const resetTargetSelection = useCallback(() => {
     setSelectedRowIndex(null);
     setSelectedColumnIndex(null);
     setFocusedColumnIndex(null);
-    setFocusedCell(null);
     clearSelection();
   }, [clearSelection]);
 
@@ -851,25 +873,50 @@ export const EditableTable: FC<EditableTableProps> = ({
     };
   }, [isFilling, handleFillEnd]);
 
-  // 表示中のセルのフォーカス対象を探す（仮想スクロールで描画していない行は null）
-  const findCellButton = useCallback(
-    (cell: { row: number; col: number }) =>
-      tableContainerRef.current?.querySelector<HTMLElement>(
-        `tr[data-view-row-index="${cell.row}"] td[data-col-index="${cell.col}"] div[role="button"]`
-      ),
-    []
-  );
+  // 選択の変化に合わせたスクロールとフォーカス
+  const { revealCell, focusCell } = useActiveCellView({
+    selection,
+    containerRef: tableContainerRef,
+    scrollToRow: scrollToViewRow,
+    stickyWidth: ROW_INDEX_COLUMN_WIDTH,
+    getColumnWidth,
+  });
+
+  // キー操作での移動と範囲選択
+  const { moveAfterEdit } = useGridNavigation({
+    size: { rowCount: viewRows.length, columnCount },
+    selection,
+    selectionRange,
+    getPageRows: () => {
+      const visible =
+        (tableContainerRef.current?.clientHeight ?? 0) - (theadRef.current?.offsetHeight ?? 0);
+      return Math.max(1, Math.floor(visible / rowHeight));
+    },
+    isEmptyCell: ({ row, col }) => {
+      const dataRow = viewToDataIndex(row);
+      return dataRow === undefined || !data[dataRow]?.[`col${col}`];
+    },
+    isSearchOpen: searchOpen,
+    select,
+    extendTo,
+    moveActive,
+    selectAll,
+    collapseToActive,
+  });
+  useEffect(() => {
+    moveAfterEditRef.current = moveAfterEdit;
+  }, [moveAfterEdit]);
 
   // 一括編集ダイアログ。閉じたら表のセルにフォーカスを戻す
   const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
   const openBulkEdit = useCallback(() => setIsBulkEditOpen(true), []);
   const closeBulkEdit = useCallback(() => {
     setIsBulkEditOpen(false);
-    if (focusedCell !== null) {
-      scrollToViewRow(focusedCell.row);
-      findCellButton(focusedCell)?.focus();
+    if (activeCell !== null) {
+      revealCell(activeCell);
+      focusCell(activeCell);
     }
-  }, [focusedCell, scrollToViewRow, findCellButton]);
+  }, [activeCell, revealCell, focusCell]);
   const applyBulkEdit = useCallback(
     (value: string) => {
       handleBulkEdit(value);
@@ -877,91 +924,6 @@ export const EditableTable: FC<EditableTableProps> = ({
     },
     [handleBulkEdit, closeBulkEdit]
   );
-
-  // focusedCellが変更されたときに該当セルにフォーカスを当てる
-  // focusedCell.row は表示位置。DOM上の並び(仮想スクロールで描画中の行のみ)ではなく
-  // data-view-row-index 属性で対象を探し、未描画の行は仮想スクローラで描画対象にする
-  useEffect(() => {
-    if (focusedCell === null) {
-      return;
-    }
-
-    scrollToViewRow(focusedCell.row);
-
-    // 未描画の行は、描画された時点で EditableCell が自身でフォーカスを取得する
-    findCellButton(focusedCell)?.focus();
-  }, [focusedCell, scrollToViewRow, findCellButton]);
-
-  // 矢印キーでセル選択を移動
-  useEffect(() => {
-    const handleArrowKeyNavigation = (e: KeyboardEvent) => {
-      // 編集中（ヘッダー編集またはセル編集中）の場合は移動しない
-      if (editingHeaderIndex !== null) {
-        return;
-      }
-
-      // 入力欄・選択系・ダイアログ・検索欄・ツールバーのキー操作では動作しない
-      if (isOutsideTableNavigation(e)) {
-        return;
-      }
-
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-        return;
-      }
-
-      e.preventDefault();
-
-      // 移動範囲は表示されている行(ソート・フィルター後)
-      const totalRows = viewRows.length;
-      const totalCols = csvArray[0]?.length || 0;
-
-      if (totalRows === 0 || totalCols === 0) {
-        return;
-      }
-
-      let newRow = focusedCell?.row ?? 0;
-      let newCol = focusedCell?.col ?? 0;
-
-      switch (e.key) {
-        case "ArrowUp":
-          newRow = Math.max(0, newRow - 1);
-          break;
-        case "ArrowDown":
-          newRow = Math.min(totalRows - 1, newRow + 1);
-          break;
-        case "ArrowLeft":
-          newCol = Math.max(0, newCol - 1);
-          break;
-        case "ArrowRight":
-          newCol = Math.min(totalCols - 1, newCol + 1);
-          break;
-      }
-
-      setFocusedCell({ row: newRow, col: newCol });
-
-      // Shiftキーが押されている場合は範囲選択
-      if (e.shiftKey) {
-        handleShiftClick(newRow, newCol);
-      } else {
-        // 通常の移動時は単一セル選択
-        handleCellMouseDown(newRow, newCol);
-        handleCellMouseUp();
-      }
-    };
-
-    document.addEventListener("keydown", handleArrowKeyNavigation);
-    return () => {
-      document.removeEventListener("keydown", handleArrowKeyNavigation);
-    };
-  }, [
-    editingHeaderIndex,
-    focusedCell,
-    viewRows.length,
-    csvArray,
-    handleCellMouseDown,
-    handleCellMouseUp,
-    handleShiftClick,
-  ]);
 
   return (
     <div className={tableStyles.root}>
@@ -1014,7 +976,7 @@ export const EditableTable: FC<EditableTableProps> = ({
             ].join(" ")}
           >
             <table className={tableStyles.table}>
-              <thead className={tableStyles.thead}>
+              <thead ref={theadRef} className={tableStyles.thead}>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id} className={tableStyles.headerRow}>
                     {headerGroup.headers.map((header, headerIndex) => (
@@ -1104,6 +1066,9 @@ export const EditableTable: FC<EditableTableProps> = ({
                             key={cell.id}
                             role="gridcell"
                             data-col-index={colIndex}
+                            aria-selected={
+                              colIndex >= 0 ? isCellSelected(virtualRow.index, colIndex) : undefined
+                            }
                             className={tableStyles.dataCell}
                             onContextMenu={handleCellContextMenu}
                             style={{

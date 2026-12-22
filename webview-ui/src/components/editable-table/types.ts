@@ -33,8 +33,12 @@ declare module "@tanstack/react-table" {
     /** 表示位置のセルが選択範囲に含まれるか */
     isCellSelected?: (row: number, col: number) => boolean;
     selectedCount?: number;
+    /** アクティブセル（表示位置） */
     focusedCell?: { row: number; col: number } | null;
-    setFocusedCell?: (cell: { row: number; col: number } | null) => void;
+    /** セルがDOMのフォーカスを受け取ったことを伝える */
+    activateCell?: (row: number, col: number) => void;
+    /** セル(表示位置)の編集を確定した後に移動する */
+    moveAfterEdit?: (row: number, col: number, move: "down" | "next" | "previous") => void;
     clearSelection?: () => void;
     handleCellMouseDown?: (row: number, col: number) => void;
     handleCellMouseEnter?: (row: number, col: number) => void;

@@ -78,11 +78,15 @@ describe("useCellSelection", () => {
 
   // 仕様変更: window.prompt はVSCodeのwebviewで使えないため、値を引数で受け取る。
   // キャンセルはダイアログ側(TextInputDialog / EditableTable.editIntegrity)で検証する
-  it("handleBulkEditで選択セルを一括編集し、選択をクリアする", () => {
+  // 仕様変更: 一括編集の後も選択を残す（続けてコピーや削除ができるように）
+  it("handleBulkEditで選択セルを一括編集し、選択は残る", () => {
     const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
 
     act(() => {
       result.current.handleCellMouseDown(0, 0);
+    });
+
+    act(() => {
       result.current.handleCellMouseEnter(1, 1);
     });
 
@@ -93,8 +97,7 @@ describe("useCellSelection", () => {
     // setDataが呼ばれる
     expect(mockSetData).toHaveBeenCalled();
 
-    // 選択がクリアされる
-    expect(result.current.selectedCount).toBe(0);
+    expect(result.current.selectedCount).toBe(4);
   });
 
   it("handleCopyで選択セルをクリップボードにコピー", async () => {

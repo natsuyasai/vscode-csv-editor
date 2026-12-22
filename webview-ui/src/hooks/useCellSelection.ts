@@ -7,8 +7,32 @@ import { escapeTsvCell, parseTsv } from "@/utilities/tsv";
 /** 書き換えるセル。rowIdx はデータ位置 */
 type CellUpdate = { rowIdx: number; colIdx: number; value: string };
 
-/** 選択範囲の始点と終点。始点を固定して終点を動かすことで広げる */
-type Selection = { anchor: CellPosition; focus: CellPosition };
+/**
+ * 選択の状態。始点(anchor)と終点(focus)を対角にする矩形を選択する。
+ * アクティブセル(文字の入力先)は、範囲を広げても始点に残る
+ */
+export interface GridSelection {
+  anchor: CellPosition;
+  focus: CellPosition;
+  active: CellPosition;
+  /** 反映後にアクティブセルへDOMのフォーカスを移すか */
+  requestsFocus: boolean;
+  /** 反映後に画面内へスクロールするセル */
+  reveals?: "focus" | "active";
+}
+
+const singleSelection = (
+  cell: CellPosition,
+  options: Pick<GridSelection, "requestsFocus" | "reveals">
+): GridSelection => ({ anchor: cell, focus: cell, active: cell, ...options });
+
+const rangeSelection = (
+  range: CellRange,
+  options: Pick<GridSelection, "requestsFocus" | "reveals">
+): GridSelection => {
+  const anchor = { row: range.startRow, col: range.startCol };
+  return { anchor, focus: { row: range.endRow, col: range.endCol }, active: anchor, ...options };
+};
 
 /**
  * セル選択機能のカスタムフック
@@ -30,7 +54,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   updateCellsCallback?: (cells: CellUpdate[], options?: { expand?: boolean }) => void,
   viewToDataIndex: (viewIndex: number) => number | undefined = identityRowIndexMapper.toDataIndex
 ) => {
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<GridSelection | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
 
   const selectionRange = useMemo(
@@ -45,23 +69,67 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
 
   // 矩形を選択する（始点は左上）
   const selectRange = useCallback((range: CellRange) => {
-    setSelection({
-      anchor: { row: range.startRow, col: range.startCol },
-      focus: { row: range.endRow, col: range.endCol },
+    setSelection(rangeSelection(range, { requestsFocus: true }));
+  }, []);
+
+  // 1セルを選択して、そこへフォーカスを移す
+  const select = useCallback((cell: CellPosition) => {
+    setSelection(singleSelection(cell, { requestsFocus: true, reveals: "focus" }));
+  }, []);
+
+  // 始点を保ったまま終点を動かす（選択が無ければ1セル）
+  const extendTo = useCallback((cell: CellPosition) => {
+    setSelection((old) => {
+      const anchor = old?.anchor ?? cell;
+      return { anchor, focus: cell, active: anchor, requestsFocus: true, reveals: "focus" };
     });
+  }, []);
+
+  // 範囲を変えずにアクティブセルを動かす（範囲内の巡回）
+  const moveActive = useCallback((cell: CellPosition) => {
+    setSelection((old) => old && { ...old, active: cell, requestsFocus: true, reveals: "active" });
+  }, []);
+
+  // アクティブセルを保ったまま表全体を選択する（スクロールはしない）
+  const selectAll = useCallback((rowCount: number, columnCount: number) => {
+    setSelection((old) => ({
+      anchor: { row: 0, col: 0 },
+      focus: { row: rowCount - 1, col: columnCount - 1 },
+      active: old?.active ?? { row: 0, col: 0 },
+      requestsFocus: true,
+    }));
+  }, []);
+
+  // アクティブセル1つの選択に戻す
+  const collapseToActive = useCallback(() => {
+    setSelection(
+      (old) => old && singleSelection(old.active, { requestsFocus: true, reveals: "active" })
+    );
+  }, []);
+
+  // セルがDOMのフォーカスを受け取ったとき。アクティブセル以外ならそのセルを選択し直す
+  const activateCell = useCallback((row: number, col: number) => {
+    setSelection((old) =>
+      old?.active.row === row && old.active.col === col
+        ? old
+        : singleSelection({ row, col }, { requestsFocus: false })
+    );
   }, []);
 
   // マウスダウン時のハンドラー（選択開始）
   const handleCellMouseDown = useCallback((row: number, col: number) => {
     setIsSelecting(true);
-    setSelection({ anchor: { row, col }, focus: { row, col } });
+    setSelection(singleSelection({ row, col }, { requestsFocus: true, reveals: "focus" }));
   }, []);
 
   // マウスエンター時のハンドラー（範囲選択）
   const handleCellMouseEnter = useCallback(
     (row: number, col: number) => {
       if (!isSelecting) return;
-      setSelection((old) => old && { anchor: old.anchor, focus: { row, col } });
+      setSelection(
+        (old) =>
+          old && { ...old, focus: { row, col }, requestsFocus: false, reveals: undefined }
+      );
     },
     [isSelecting]
   );
@@ -71,10 +139,11 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     setIsSelecting(false);
   }, []);
 
-  // Shiftクリック時のハンドラー（始点を保ったまま範囲を広げる。選択が無ければ1セル）
-  const handleShiftClick = useCallback((row: number, col: number) => {
-    setSelection((old) => ({ anchor: old?.anchor ?? { row, col }, focus: { row, col } }));
-  }, []);
+  // Shiftクリック時のハンドラー（始点を保ったまま範囲を広げる）
+  const handleShiftClick = useCallback(
+    (row: number, col: number) => extendTo({ row, col }),
+    [extendTo]
+  );
 
   // ドキュメント全体でのマウスアップイベントを監視
   useEffect(() => {
@@ -124,14 +193,13 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     [selectionRange, viewToDataIndex]
   );
 
-  // 選択中のセルに一括で値を設定し、選択を解除する
+  // 選択中のセルに一括で値を設定する（選択は残す）
   const handleBulkEdit = useCallback(
     (value: string) => {
       if (selectionRange === null) {
         return;
       }
       writeCells(toSelectionUpdates(value));
-      setSelection(null);
     },
     [selectionRange, toSelectionUpdates, writeCells]
   );
@@ -250,12 +318,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       const current = rangeBetween(old.anchor, old.focus);
       if (current.endRow < rowCount && current.endCol < columnCount) return old;
       const range = clampRange(current, rowCount, columnCount);
-      return (
-        range && {
-          anchor: { row: range.startRow, col: range.startCol },
-          focus: { row: range.endRow, col: range.endCol },
-        }
-      );
+      return range && rangeSelection(range, { requestsFocus: false });
     });
   }, []);
 
@@ -265,6 +328,13 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   }, []);
 
   return {
+    selection,
+    select,
+    extendTo,
+    moveActive,
+    selectAll,
+    collapseToActive,
+    activateCell,
     selectionRange,
     selectedCount,
     isCellSelected,
