@@ -63,8 +63,8 @@ const ROW_SHORTCUTS: Record<string, RowAction> = {
  * ハンドルを指定した LargeOp の送信だけを持つ。選択の状態は useLargeSelection.ts
  * - 選択・編集中の位置は表示位置。確定時に RowSource からハンドルを引いて LargeOp を作る
  * - 入力中の値はここで持つため、行が表示範囲から外れて編集欄が消えても失われない
- * - Ctrl / Cmd を伴うキーは、行の挿入・削除のショートカット（Ctrl+Shift+I/B/D）以外は処理しない
- *   （Ctrl+Z / Ctrl+Y / Ctrl+S は VSCode の Undo/Redo・保存に委ねる）
+ * - Ctrl / Cmd を伴うキーは、移動・全選択（handleNavigationKey）と行の挿入・削除のショートカット
+ *   （Ctrl+Shift+I/B/D）以外は処理しない（Ctrl+Z / Ctrl+Y / Ctrl+S は VSCode の Undo/Redo・保存に委ねる）
  */
 export function useLargeTableEditing({
   source,
