@@ -1,0 +1,80 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 20vh;
+  background: rgb(0 0 0 / 30%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, 90vw);
+  padding: 16px;
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground, #1f1f1f));
+  background: var(--vscode-editorWidget-background, #f3f3f3);
+  border: 1px solid var(--vscode-editorWidget-border, #c8c8c8);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgb(0 0 0 / 30%));
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.label {
+  font-size: 0.875rem;
+}
+
+.input {
+  padding: 4px 6px;
+  color: var(--vscode-input-foreground, #1f1f1f);
+  background: var(--vscode-input-background, #ffffff);
+  border: 1px solid var(--vscode-input-border, #c8c8c8);
+
+  &:focus {
+    outline: 1px solid var(--vscode-focusBorder, #007acc);
+  }
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.applyButton,
+.cancelButton {
+  padding: 4px 12px;
+  cursor: pointer;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+
+  &:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, #007acc);
+    outline-offset: 2px;
+  }
+}
+
+.applyButton {
+  color: var(--vscode-button-foreground, #ffffff);
+  background: var(--vscode-button-background, #007acc);
+
+  &:hover {
+    background: var(--vscode-button-hoverBackground, #0062a3);
+  }
+}
+
+.cancelButton {
+  color: var(--vscode-button-secondaryForeground, #ffffff);
+  background: var(--vscode-button-secondaryBackground, #5f6a79);
+
+  &:hover {
+    background: var(--vscode-button-secondaryHoverBackground, #4c5561);
+  }
+}

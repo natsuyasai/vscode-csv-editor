@@ -65,32 +65,43 @@ describe("useCellSelection (表示位置とデータ位置が異なる場合)", 
     await act(async () => {
       await result.current.handlePaste();
     });
-    expect(updateCells).toHaveBeenCalledWith([
-      { rowIdx: 1, colIdx: 1, value: "x" },
-      { rowIdx: 2, colIdx: 1, value: "y" },
-    ]);
+    expect(updateCells).toHaveBeenCalledWith(
+      [
+        { rowIdx: 1, colIdx: 1, value: "x" },
+        { rowIdx: 2, colIdx: 1, value: "y" },
+      ],
+      { expand: true }
+    );
   });
 
-  it("ペーストが表示行数を超える分は書き込まれない", async () => {
+  // 仕様変更: 表示の下端を超える分は無視せず、データの末尾の行として足す
+  it("ペーストが表示行数を超える分はデータの末尾の行に書き込む", async () => {
     readText.mockResolvedValue("x\ny\nz");
     const { result } = renderHook(() => useCellSelection(data, setData, updateCells, toDataIndex));
     act(() => result.current.handleCellMouseDown(2, 0));
     await act(async () => {
       await result.current.handlePaste();
     });
-    expect(updateCells).toHaveBeenCalledWith([{ rowIdx: 2, colIdx: 0, value: "x" }]);
+    expect(updateCells).toHaveBeenCalledWith(
+      [
+        { rowIdx: 2, colIdx: 0, value: "x" },
+        { rowIdx: 4, colIdx: 0, value: "y" },
+        { rowIdx: 5, colIdx: 0, value: "z" },
+      ],
+      { expand: true }
+    );
   });
 
   it("一括編集は選択した表示位置のデータ位置へ書き込む", () => {
-    vi.spyOn(window, "prompt").mockReturnValue("Z");
     const { result } = renderHook(() => useCellSelection(data, setData, updateCells, toDataIndex));
     selectRange(result, [0, 0], [1, 0]);
-    act(() => result.current.handleBulkEdit());
+    act(() => result.current.handleBulkEdit("Z"));
     expect(updateCells).toHaveBeenCalledWith(
       expect.arrayContaining([
         { rowIdx: 3, colIdx: 0, value: "Z" },
         { rowIdx: 1, colIdx: 0, value: "Z" },
-      ])
+      ]),
+      { expand: false }
     );
     expect(updateCells.mock.calls[0][0]).toHaveLength(2);
   });
