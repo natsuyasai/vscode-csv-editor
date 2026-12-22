@@ -490,6 +490,34 @@ export const ResizeColumn: Story = {
   },
 };
 
+export const DragAutoScroll: Story = {
+  name: "ドラッグしてマウスを表の外へ出すと自動でスクロールして範囲が広がる",
+  args: { source: new GeneratedRowSource(HEADER, MILLION), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    const view = element.getBoundingClientRect();
+    const start = cellAt(canvasElement, 1, 1);
+    const x = start.getBoundingClientRect().left + 10;
+
+    const user = userEvent.setup();
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: start },
+      { target: document.body, coords: { clientX: x, clientY: view.bottom + 30 } },
+    ]);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "30" })).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    await user.pointer({ keys: "[/MouseLeft]", target: document.body });
+
+    await expect(element.scrollTop).toBeGreaterThan(0);
+    const stopped = element.scrollTop;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(element.scrollTop).toBe(stopped);
+  },
+};
+
 /** 書き込んだ内容を持つだけのクリップボード（Story の実行環境ではクリップボードの権限が無いため） */
 class MemoryClipboard implements LargeTableClipboard {
   text = "";
@@ -519,12 +547,21 @@ export const DragSelectAndCopy: Story = {
   args: { source: quotedRows(), theme: "light", clipboard: new MemoryClipboard() },
   play: async ({ canvasElement, args }) => {
     const clipboard = args.clipboard as MemoryClipboard;
-    // 1行目の name 列から2行目の note 列までドラッグする
+    // 1行目の name 列から2行目の note 列までドラッグする。
+    // ドラッグ中は座標で表の端を判定するため、セルの中央の座標を渡す（省略すると (0, 0) になる）
+    const at = (row: number, col: number) => {
+      const target = cellAt(canvasElement, row, col);
+      const rect = target.getBoundingClientRect();
+      return {
+        target,
+        coords: { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 },
+      };
+    };
     await userEvent.pointer([
-      { keys: "[MouseLeft>]", target: cellAt(canvasElement, 1, 1) },
-      { target: cellAt(canvasElement, 2, 2) },
-      { target: cellAt(canvasElement, 2, 3) },
-      { keys: "[/MouseLeft]", target: cellAt(canvasElement, 2, 3) },
+      { keys: "[MouseLeft>]", ...at(1, 1) },
+      at(2, 2),
+      at(2, 3),
+      { keys: "[/MouseLeft]", ...at(2, 3) },
     ]);
     for (const [row, col] of [
       [1, 1],

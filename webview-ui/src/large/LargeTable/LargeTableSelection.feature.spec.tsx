@@ -466,4 +466,86 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       expect(batches()).toEqual([]);
     });
   });
+
+  /** ms の間、自動スクロールのタイマーを進める（1回ごとに再描画されるよう、間隔より短く区切る） */
+  const wait = async (ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 20) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+  };
+  /** 表示領域を画面の (0, 0) から幅・高さ 600px にする（jsdom にはレイアウトが無い） */
+  const placeScroller = () => {
+    Object.defineProperty(scroller(), "clientWidth", { configurable: true, value: 600 });
+    scroller().getBoundingClientRect = () => new DOMRect(0, 0, 600, VIEWPORT_HEIGHT);
+  };
+  const dragFrom = (element: Element) => {
+    act(() => {
+      fireEvent.mouseDown(element, { button: 0 });
+    });
+  };
+  const moveMouse = (clientX: number, clientY: number) => {
+    act(() => {
+      fireEvent.mouseMove(document, { clientX, clientY, buttons: 1 });
+    });
+  };
+  const focusedPosition = () => {
+    const cell = document.activeElement?.getAttribute("data-cell") ?? "";
+    const [row, col] = cell.split(":").map(Number);
+    return { row, col };
+  };
+
+  Scenario(
+    "ドラッグ中にマウスを表の下へ出すと、スクロールしながら範囲が広がり、離すと止まる",
+    ({ Given, When, Then }) => {
+      let stopped = { row: 0, col: 0 };
+      Given("100行の大容量ファイルを表示している", () => showRows(100));
+      When("1行目の「name」列のセルからドラッグしてマウスを表の下へ出す", () => {
+        placeScroller();
+        dragFrom(cellOf(1, "name"));
+        moveMouse(200, VIEWPORT_HEIGHT + 100);
+      });
+      Then("表示範囲より下の行まで選択が広がり、その行が見える位置までスクロールする", async () => {
+        await wait(600);
+        // 表示できるのは14行
+        expect(focusedPosition().row).toBeGreaterThan(15);
+        expect(focusedPosition().col).toBe(1);
+        expect(scroller().scrollTop).toBeGreaterThan(0);
+        expect(selectedCells().every((cell) => cell.endsWith(":name"))).toBe(true);
+      });
+      When("マウスを離す", () => {
+        act(() => {
+          fireEvent.mouseUp(document);
+        });
+        stopped = focusedPosition();
+        moveMouse(200, VIEWPORT_HEIGHT + 100);
+      });
+      Then("選択はそれ以上広がらない", async () => {
+        await wait(200);
+        expect(focusedPosition()).toEqual(stopped);
+      });
+    }
+  );
+
+  Scenario(
+    "ドラッグ中にマウスを表の中へ戻すと、自動のスクロールは止まる",
+    ({ Given, When, Then }) => {
+      let stopped = { row: 0, col: 0 };
+      Given("100行の大容量ファイルを表示している", () => showRows(100));
+      When("1行目の「id」列のセルからドラッグしてマウスを表の右へ出し、表の中へ戻す", async () => {
+        placeScroller();
+        dragFrom(cellOf(1, "id"));
+        moveMouse(700, 100);
+        await wait(400);
+        moveMouse(300, 100);
+        stopped = focusedPosition();
+      });
+      Then("右の列まで選択が広がった後は、選択は変わらない", async () => {
+        expect(stopped).toEqual({ row: 0, col: 2 });
+        await wait(200);
+        expect(focusedPosition()).toEqual(stopped);
+      });
+    }
+  );
 });

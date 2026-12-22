@@ -23,6 +23,7 @@ import { LargeCellEditor } from "./LargeCellEditor";
 import { isInRange } from "./largeSelection";
 import styles from "./LargeTable.module.scss";
 import { computeScrollScale, rowDomTop, toDomOffset, toVirtualOffset } from "./scrollScaling";
+import { useDragAutoScroll } from "./useDragAutoScroll";
 import { useLargeColumnWidths } from "./useLargeColumnWidths";
 import { useLargeRangeActions, type LargeTableClipboard } from "./useLargeRangeActions";
 import { useLargeSelection } from "./useLargeSelection";
@@ -99,7 +100,8 @@ const sortIndicator = (sort: SortState | null, col: number) =>
  * - 未取得の行は読み込み中（aria-busy）のプレースホルダーで表示する
  * - 行数×行高がブラウザの最大要素高を超える場合は、DOM 上の高さを上限に収め、
  *   スクロール位置を比例で変換する（scrollScaling.ts）。これで末尾行までスクロールバーで移動できる
- * - セルの選択（クリック・矢印キー・Tab）と矩形の範囲選択（ドラッグ・Shift+クリック・Shift+矢印キー）、
+ * - セルの選択（クリック・移動キー・Tab・Ctrl+A）と矩形の範囲選択（ドラッグ・Shift+クリック・Shift+移動キー。
+ *   ドラッグで表の端まで動かすと自動でスクロールする）、
  *   行番号・列ヘッダーのクリックで行・列の全体を選択する（useLargeSelection.ts）。
  *   列幅は列ヘッダーの右端のドラッグ・ダブルクリックで変える（useLargeColumnWidths.ts）。
  * - セル・ヘッダーの編集、行の挿入・削除（行番号・セルの右クリックメニュー、Ctrl+Shift+I/B/D）。
@@ -299,6 +301,13 @@ export function LargeTable({
     // 選択が変わったときだけ動かす（スクロール中に選択位置へ引き戻さない）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedCell]);
+
+  const adjustDraggedCell = useDragAutoScroll({
+    scrollRef,
+    headerHeight,
+    cursor,
+    bounds: { rowCount, colCount: header.length },
+  });
 
   // 選択の変化を知らせる（検索は選択中のセルの行から始める）
   const onSelectionChangeRef = useRef(onSelectionChange);
@@ -538,7 +547,7 @@ export function LargeTable({
                     className={cellClass(item.index, col, styles.cell)}
                     style={fixedWidth(columns.widthOf(col))}
                     onMouseDown={(e) => pressCell(e, { row: item.index, col })}
-                    onMouseEnter={() => enterCell({ row: item.index, col })}
+                    onMouseEnter={() => enterCell(adjustDraggedCell({ row: item.index, col }))}
                     onDoubleClick={() => startEditing({ row: item.index, col })}
                     onContextMenu={(e) => openRowMenu(e, item.index, col)}
                   >

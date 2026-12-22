@@ -123,6 +123,8 @@ export function useLargeSelection(bounds: GridBounds) {
           ? columnsRange(anchor, focusedCell, bounds)
           : selectionRange(anchor, focusedCell);
 
+  const isDragging = () => draggingRef.current;
+
   // ドラッグはどこでマウスを離しても終える
   useEffect(() => {
     const stop = () => {
@@ -204,6 +206,7 @@ export function useLargeSelection(bounds: GridBounds) {
     pressRowHeader,
     pressColumnHeader,
     enterCell,
+    isDragging,
   };
 }
 
