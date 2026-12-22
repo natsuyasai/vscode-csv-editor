@@ -1040,6 +1040,8 @@ export const EditableTable: FC<EditableTableProps> = ({
         <DndProvider backend={HTML5Backend}>
           <div
             ref={tableContainerRef}
+            // フォーカスしたセルが固定した行番号列の下に隠れないようにする
+            style={{ scrollPaddingLeft: `${indexColumnWidth}px` }}
             className={[
               tableStyles.dataGrid,
               tableStyles.tableContainer,
