@@ -204,6 +204,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       } else if (e.key === "Delete") {
         // Deleteキー: 内容をクリアするが、編集モードには移行しない
         e.preventDefault();
+        // 選択がある場合は、表のショートカットが選択中の全セルをまとめてクリアする
+        if ((props.table.options.meta?.selectedCells?.size ?? 0) > 0) return;
         setValue("");
         props.table.options.meta?.updateData?.(props.row.index, props.column.id, "");
       } else if (e.key === "Backspace") {

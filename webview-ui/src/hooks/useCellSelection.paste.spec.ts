@@ -128,3 +128,49 @@ describe("useCellSelection コピー", () => {
     expect(writes).toEqual([expected]);
   });
 });
+
+describe("useCellSelection 削除と切り取り", () => {
+  it("選択中の全セルを1回の書き込みで空にし、選択は残す", () => {
+    const { result, calls, select, written, selected } = setup("");
+    select([0, 0], [1, 1]);
+
+    act(() => result.current.clearSelectedValues());
+
+    expect(calls).toHaveLength(1);
+    expect(written()).toEqual(["0,0=", "0,1=", "1,0=", "1,1="]);
+    expect(selected()).toHaveLength(4);
+  });
+
+  it("切り取りはコピーしてから空にする", async () => {
+    const { result, writes, select, written } = setup("");
+    select([0, 0], [1, 0]);
+
+    await act(() => result.current.handleCut());
+
+    expect(writes).toEqual(["a0\na1"]);
+    expect(written()).toEqual(["0,0=", "1,0="]);
+  });
+
+  it("コピーに失敗したら空にしない", async () => {
+    const { result, calls, select } = setup("");
+    Object.assign(navigator, {
+      clipboard: { writeText: () => Promise.reject(new Error("denied")) },
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    select([0, 0]);
+
+    await act(() => result.current.handleCut());
+
+    expect(calls).toHaveLength(0);
+    error.mockRestore();
+  });
+
+  it("選択がなければ切り取りは何もしない", async () => {
+    const { result, calls, writes } = setup("");
+
+    await act(() => result.current.handleCut());
+
+    expect(writes).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+  });
+});

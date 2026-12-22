@@ -138,6 +138,8 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleShiftClick: _handleShiftClick,
     handleBulkEdit,
     handleCopy,
+    handleCut,
+    clearSelectedValues,
     handlePaste,
     clearSelection,
     pruneSelection,
@@ -625,7 +627,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCloseColumnContextMenu,
   ]);
 
-  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/V、Escape）
+  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/X/V、Delete、Escape）
   // 入力欄(セル編集・検索・フィルター・ヘッダー編集)では標準のテキスト操作を優先する。
   // 検索(Ctrl/Cmd+F)は入力中でも動作させ、Escapeは検索欄から閉じられるようにする。
   const handleToggleSearch = useCallback(() => {
@@ -706,6 +708,12 @@ export const EditableTable: FC<EditableTableProps> = ({
       }
     },
     [resolveTargetColumnIndex, _insertCol, resetTargetSelection]
+  );
+
+  // 列見出しやダイアログにフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
+  const canClearSelectedCells = useCallback(
+    () => !document.activeElement?.closest('th, [role="dialog"]'),
+    []
   );
 
   const tableShortcuts = useMemo<KeyboardShortcut[]>(
@@ -791,6 +799,23 @@ export const EditableTable: FC<EditableTableProps> = ({
         },
       },
       {
+        key: "x",
+        mod: true,
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        condition: canClearSelectedCells,
+        handler: () => {
+          handleCut().catch(() => {});
+        },
+      },
+      {
+        key: "Delete",
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        condition: canClearSelectedCells,
+        handler: clearSelectedValues,
+      },
+      {
         key: "v",
         mod: true,
         ignoreWhenEditing: true,
@@ -807,6 +832,9 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleToggleSearch,
       handleCloseSearch,
       handleCopy,
+      handleCut,
+      clearSelectedValues,
+      canClearSelectedCells,
       handlePaste,
       handleToggleFilters,
       handleShortcutDelete,

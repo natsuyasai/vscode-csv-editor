@@ -119,6 +119,15 @@ const sortDescending = (column: string) => {
   fireEvent.keyDown(header, { key: "Enter" });
   fireEvent.keyDown(header, { key: "Enter" });
 };
+const pressKey = async (key: string, options: KeyboardEventInit = {}) => {
+  let notPrevented = true;
+  await act(async () => {
+    notPrevented = fireEvent.keyDown(document.activeElement ?? document.body, { key, ...options });
+    await Promise.resolve();
+  });
+  return notPrevented;
+};
+
 const styleOfColumn = (columnIndex: number) => {
   const td = cell(1, columnIndex).closest("td")!;
   return { width: td.style.width, textAlign: td.style.textAlign };
@@ -320,6 +329,93 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
     And("貼り付けた範囲の 3 セルが選択されている", () => {
       expect(screen.getByTestId("selected-count").textContent).toBe("3");
+    });
+  });
+
+  Scenario("Deleteは選択中の全セルを消し、1回で元に戻せる", ({ Given, When, Then, And }) => {
+    Given('1行目から3行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 3, "fruit");
+    });
+    When("Deleteキーを押す", async () => {
+      await pressKey("Delete");
+    });
+    Then('表は "name,fruit / 1, / 2, / 3," になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1, / 2, / 3,"));
+    });
+    And("貼り付けた範囲の 3 セルが選択されている", () => {
+      expect(screen.getByTestId("selected-count").textContent).toBe("3");
+    });
+    When("元に戻す", () => {
+      fireEvent.click(button("undo"));
+    });
+    Then('表は "name,fruit / 1,apple / 2,banana / 3,cherry" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1,apple / 2,banana / 3,cherry"));
+    });
+    And("元に戻すは使えない", () => {
+      expect(button("undo").disabled).toBe(true);
+    });
+  });
+
+  Scenario("切り取りはコピーしてから消す", ({ Given, When, Then, And }) => {
+    Given('1行目から2行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 2, "fruit");
+    });
+    When("Ctrl+Xを押す", async () => {
+      await pressKey("x", { ctrlKey: true });
+    });
+    Then('クリップボードは "apple\\nbanana" になる', () => {
+      expect(recorder.clipboard.text).toBe("apple\nbanana");
+    });
+    And('表は "name,fruit / 1, / 2, / 3,cherry" になる', () => {
+      expect(currentTable()).toEqual(toTable("name,fruit / 1, / 2, / 3,cherry"));
+    });
+  });
+
+  Scenario("コピーに失敗した場合は切り取りで消さない", ({ Given, When, Then, And }) => {
+    Given('1行目から2行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 2, "fruit");
+    });
+    And("クリップボードに書き込めない", () => {
+      recorder.clipboard.failsToWrite = true;
+    });
+    When("Ctrl+Xを押す", async () => {
+      await pressKey("x", { ctrlKey: true });
+    });
+    Then("表は書き換えられない", () => {
+      expect(recorder.commits).toHaveLength(commitCount);
+    });
+  });
+
+  Scenario("入力欄のDeleteと切り取りは文字の操作のままにする", ({ Given, When, Then, And }) => {
+    let notPrevented: boolean[] = [];
+    Given('1行目から2行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 2, "fruit");
+    });
+    And('3行目の "fruit" のセルの編集を始めている', () => {
+      startCellEditing(3, "fruit").focus();
+    });
+    When("入力欄でDeleteキーとCtrl+Xを押す", async () => {
+      notPrevented = [await pressKey("Delete"), await pressKey("x", { ctrlKey: true })];
+    });
+    Then("キーの既定動作は止められない", () => {
+      expect(notPrevented).toEqual([true, true]);
+    });
+    And("表は書き換えられない", () => {
+      expect(recorder.commits).toHaveLength(commitCount);
+    });
+  });
+
+  Scenario("ヘッダーでのDeleteは選択中のセルを消さない", ({ Given, When, Then }) => {
+    Given('1行目から2行目の "fruit" のセルを選択している', () => {
+      selectCells(1, 2, "fruit");
+    });
+    When('"name" のヘッダーにフォーカスしてDeleteキーを押す', async () => {
+      const header = screen.getByText("name", { selector: "th div" }).closest('[role="button"]')!;
+      act(() => (header as HTMLElement).focus());
+      await pressKey("Delete");
+    });
+    Then('表は ",fruit / 1,apple / 2,banana / 3,cherry" になる', () => {
+      expect(currentTable()).toEqual(toTable(",fruit / 1,apple / 2,banana / 3,cherry"));
     });
   });
 });

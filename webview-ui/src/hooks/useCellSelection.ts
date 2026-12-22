@@ -185,10 +185,10 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     setSelectedCells(new Set());
   }, [selectedCells, toSelectionUpdates, writeCells]);
 
-  // 選択中のセルをコピー
-  const handleCopy = useCallback(async () => {
+  // 選択中のセルをクリップボードへ書き込む。書き込めた場合は true
+  const copySelection = useCallback(async (): Promise<boolean> => {
     if (selectedCells.size === 0) {
-      return;
+      return false;
     }
 
     // TSV形式でデータを作成（Excelと互換性あり）
@@ -212,10 +212,32 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     // クリップボードにコピー
     try {
       await navigator.clipboard.writeText(text);
+      return true;
     } catch (err) {
       console.error("クリップボードへのコピーに失敗しました:", err);
+      return false;
     }
   }, [selectedCells, data, viewToDataIndex]);
+
+  // 選択中のセルをコピー
+  const handleCopy = useCallback(async () => {
+    await copySelection();
+  }, [copySelection]);
+
+  // 選択中の全セルを1回の書き込みで空にする（選択は残す）
+  const clearSelectedValues = useCallback(() => {
+    if (selectedCells.size === 0) {
+      return;
+    }
+    writeCells(toSelectionUpdates(""));
+  }, [selectedCells, toSelectionUpdates, writeCells]);
+
+  // 切り取り。コピーできた場合だけ空にする
+  const handleCut = useCallback(async () => {
+    if (await copySelection()) {
+      clearSelectedValues();
+    }
+  }, [copySelection, clearSelectedValues]);
 
   // クリップボードからペースト
   const handlePaste = useCallback(async () => {
@@ -290,6 +312,8 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     handleShiftClick,
     handleBulkEdit,
     handleCopy,
+    handleCut,
+    clearSelectedValues,
     handlePaste,
     clearSelection,
     pruneSelection,
