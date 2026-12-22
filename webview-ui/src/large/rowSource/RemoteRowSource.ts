@@ -16,6 +16,8 @@ export const MAX_CACHED_PAGES = 200;
 export const PREFETCH_PAGES = 1;
 /** fetchRows の取り寄せ中に無効化が届いたとき、取り直す回数の上限 */
 export const MAX_FETCH_RETRIES = 3;
+/** 離れた行の削除を1か所ずつキャッシュに反映する上限。超えたらキャッシュを捨てて取り直す */
+const MAX_SPLICED_RUNS = 100;
 
 interface CachedPage {
   rows: string[][];
@@ -194,9 +196,7 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
     this.postMessage({ type: "large/applyOps", revision, ops });
     this.inflight.clear();
     this.inflightPages.clear();
-    for (const op of ops) {
-      this.applyOptimistic(op);
-    }
+    this.applyOptimistic(ops);
     this.notify();
     if (this.lastRange) {
       this.ensureRange(this.lastRange[0], this.lastRange[1]);
@@ -358,41 +358,87 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
     return true;
   }
 
-  private applyOptimistic(op: LargeOp): void {
-    switch (op.type) {
-      case "setRow":
-        for (const [page, cached] of this.pages) {
-          const offset = cached.handles.indexOf(op.handle);
-          if (offset !== -1) {
-            const rows = [...cached.rows];
-            rows[offset] = op.row;
-            this.pages.set(page, { rows, handles: cached.handles });
-          }
-        }
-        break;
-      case "insertRows": {
-        const position =
-          op.beforeHandle === null ? this.rowCount : this.findPosition(op.beforeHandle);
-        if (position === undefined) {
-          this.discardAll(this.rowCount + op.rows.length);
-        } else {
-          this.splice(position, 0, op.rows, op.handles);
-        }
-        break;
+  /**
+   * op をキャッシュに反映する。範囲の操作では数万件の op が届くので、
+   * 続けて並ぶ setRow と deleteRows の行は、キャッシュを1回走査してまとめて反映する
+   */
+  private applyOptimistic(ops: readonly LargeOp[]): void {
+    let replaced = new Map<number, string[]>();
+    const flush = () => {
+      if (replaced.size > 0) {
+        this.replaceRows(replaced);
+        replaced = new Map();
       }
-      case "deleteRows":
-        for (const handle of op.handles) {
-          const position = this.findPosition(handle);
+    };
+    for (const op of ops) {
+      if (op.type === "setRow") {
+        replaced.set(op.handle, op.row);
+        continue;
+      }
+      flush();
+      switch (op.type) {
+        case "insertRows": {
+          const position =
+            op.beforeHandle === null ? this.rowCount : this.findPosition(op.beforeHandle);
           if (position === undefined) {
-            this.discardAll(Math.max(0, this.rowCount - 1));
+            this.discardAll(this.rowCount + op.rows.length);
           } else {
-            this.splice(position, 1, [], []);
+            this.splice(position, 0, op.rows, op.handles);
           }
+          break;
         }
-        break;
-      case "setHeader":
-        this.header = op.header;
-        break;
+        case "deleteRows":
+          this.removeRows(op.handles);
+          break;
+        case "setHeader":
+          this.header = op.header;
+          break;
+      }
+    }
+    flush();
+  }
+
+  /** キャッシュ内の、ハンドルが一致する行を置き換える */
+  private replaceRows(replaced: ReadonlyMap<number, string[]>): void {
+    for (const [page, cached] of this.pages) {
+      if (cached.handles.some((handle) => replaced.has(handle))) {
+        const rows = cached.rows.map((row, i) => replaced.get(cached.handles[i]) ?? row);
+        this.pages.set(page, { rows, handles: cached.handles });
+      }
+    }
+  }
+
+  /**
+   * ハンドルの行をキャッシュから除く。位置の分からない行がある・離れた場所が多すぎる場合は、
+   * 行数だけ変えてキャッシュを全部捨てる
+   */
+  private removeRows(handles: readonly number[]): void {
+    const targets = new Set(handles);
+    const positions: number[] = [];
+    for (const [page, cached] of this.pages) {
+      cached.handles.forEach((handle, offset) => {
+        if (targets.has(handle)) {
+          positions.push(page * this.pageSize + offset);
+        }
+      });
+    }
+    positions.sort((a, b) => a - b);
+    const runs: { start: number; count: number }[] = [];
+    for (const position of positions) {
+      const last = runs[runs.length - 1];
+      if (last && last.start + last.count === position) {
+        last.count += 1;
+      } else {
+        runs.push({ start: position, count: 1 });
+      }
+    }
+    if (positions.length < targets.size || runs.length > MAX_SPLICED_RUNS) {
+      this.discardAll(Math.max(0, this.rowCount - targets.size));
+      return;
+    }
+    // 後ろから除くと、前の位置がずれない
+    for (const run of runs.reverse()) {
+      this.splice(run.start, run.count, [], []);
     }
   }
 
@@ -422,8 +468,8 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
   private splice(position: number, deleteCount: number, rows: string[][], handles: number[]): void {
     const firstPage = Math.floor(position / this.pageSize);
     const runStart = firstPage * this.pageSize;
-    const runRows: string[][] = [];
-    const runHandles: number[] = [];
+    let runRows: string[][] = [];
+    let runHandles: number[] = [];
     for (let page = firstPage; ; page++) {
       const cached = this.pages.get(page);
       if (!cached) {
@@ -444,8 +490,9 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
     if (offset > runRows.length) {
       return;
     }
-    runRows.splice(offset, deleteCount, ...rows);
-    runHandles.splice(offset, deleteCount, ...handles);
+    // 大量の行でも引数の数の上限を超えないよう、splice(...rows) ではなく連結する
+    runRows = runRows.slice(0, offset).concat(rows, runRows.slice(offset + deleteCount));
+    runHandles = runHandles.slice(0, offset).concat(handles, runHandles.slice(offset + deleteCount));
     for (let i = 0; i < runRows.length; i += this.pageSize) {
       const pageRows = runRows.slice(i, i + this.pageSize);
       if (pageRows.length < this.pageSize && !runReachesEnd) {
