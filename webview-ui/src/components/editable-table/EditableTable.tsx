@@ -418,6 +418,11 @@ export const EditableTable: FC<EditableTableProps> = ({
     getColumnWidth,
   ]);
 
+  // 検索結果は table の行データから導出するため、ref 経由で参照する
+  const searchHighlightRef = useRef<ReturnType<typeof useTableSearch>["getHighlight"]>(
+    () => undefined
+  );
+
   // TanStack Tableのインスタンスを作成
   const table = useTable({
     features: editableTableFeatures,
@@ -463,6 +468,7 @@ export const EditableTable: FC<EditableTableProps> = ({
       // 行の表示位置取得
       getViewRowIndex: (dataRowIndex: number) =>
         rowIndexMapperRef.current.toViewIndex(dataRowIndex) ?? dataRowIndex,
+      getSearchHighlight: (row: number, col: number) => searchHighlightRef.current(row, col),
     },
   });
 
@@ -499,27 +505,38 @@ export const EditableTable: FC<EditableTableProps> = ({
   // 検索機能
   const {
     searchOpen,
+    options: searchMatchOptions,
+    setOptions: setSearchMatchOptions,
     matchedItemPositions,
     searchedSelectedItemIdx,
+    statusMessage: searchStatusMessage,
+    getHighlight: getSearchHighlight,
     handleSearch,
     handleNextSearch,
     handlePreviousSearch,
     handleCloseSearch,
-    clearMatches,
     openSearch,
-  } = useTableSearch(searchTargetRows, scrollToViewRow, (row, col) => {
-    // 検索結果のセルを選択状態にする
-    handleCellMouseDown(row, col);
-    handleCellMouseUp();
+  } = useTableSearch(searchTargetRows, scrollToViewRow, {
+    startPosition: focusedCell,
+    columnCount,
+    onClose: (match) => {
+      // 現在の一致を選択する。移動しない場合は元のセルへフォーカスを戻す
+      if (match) {
+        handleCellMouseDown(match.rowIdx, match.colIdx);
+        handleCellMouseUp();
+      } else {
+        setFocusedCell((cell) => cell && { ...cell });
+      }
+    },
   });
+  searchHighlightRef.current = getSearchHighlight;
 
-  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・フォーカス・検索結果は
+  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・フォーカスは
   // 別の行を指してしまうため破棄する
   useEffect(() => {
     clearSelection();
     setFocusedCell(null);
-    clearMatches();
-  }, [sorting, columnFilters, clearSelection, clearMatches]);
+  }, [sorting, columnFilters, clearSelection]);
 
   // 元に戻す等で表が小さくなったら、範囲外になった選択を外す
   useEffect(() => {
@@ -630,17 +647,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCloseColumnContextMenu,
   ]);
 
-  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/X/V、Delete、Escape）
+  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/X/V、Delete）
   // 入力欄(セル編集・検索・フィルター・ヘッダー編集)では標準のテキスト操作を優先する。
-  // 検索(Ctrl/Cmd+F)は入力中でも動作させ、Escapeは検索欄から閉じられるようにする。
-  const handleToggleSearch = useCallback(() => {
-    if (searchOpen) {
-      handleCloseSearch();
-    } else {
-      openSearch();
-    }
-  }, [searchOpen, openSearch, handleCloseSearch]);
-
+  // 検索(Ctrl/Cmd+F)は入力中でも動作させる。開いた後の操作は Search が処理する。
   // Ctrl/Cmd+Shift+D/I/B/L/R の操作対象。
   // 行: 行番号で選択した行 > フォーカス中セルの行(表示位置→データ位置に変換)
   // 列: 列ヘッダーで選択した列 > フォーカス中セルの列
@@ -743,7 +752,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         preventDefault: true,
         handler: () => redo(),
       },
-      { key: "f", mod: true, preventDefault: true, handler: handleToggleSearch },
+      { key: "f", mod: true, preventDefault: true, handler: () => openSearch() },
       // フィルター行の切り替えは入力中でも動作させる(テキスト編集の標準動作と衝突しない)
       { key: "h", mod: true, shift: true, preventDefault: true, handler: handleToggleFilters },
       {
@@ -787,12 +796,6 @@ export const EditableTable: FC<EditableTableProps> = ({
         handler: () => handleShortcutInsertColumn(1),
       },
       {
-        key: "Escape",
-        preventDefault: true,
-        condition: () => searchOpen,
-        handler: () => handleCloseSearch(),
-      },
-      {
         key: "c",
         mod: true,
         ignoreWhenEditing: true,
@@ -831,9 +834,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     [
       undo,
       redo,
-      searchOpen,
-      handleToggleSearch,
-      handleCloseSearch,
+      openSearch,
       handleCopy,
       handleCut,
       clearSelectedValues,
@@ -989,7 +990,7 @@ export const EditableTable: FC<EditableTableProps> = ({
           isEnabledRedo={isEnabledRedo}
           onUndo={undo}
           onRedo={redo}
-          onSearch={openSearch}
+          onSearch={() => openSearch()}
           onUpdateRowSize={setRowSizeFromHeader}
           onClickApply={handleApply}
           showFilters={showFilters}
@@ -1140,6 +1141,10 @@ export const EditableTable: FC<EditableTableProps> = ({
           <PortalManager
             isShowSearch={searchOpen}
             searchProps={{
+              incremental: true,
+              statusText: searchStatusMessage,
+              options: searchMatchOptions,
+              onOptionsChange: setSearchMatchOptions,
               isMatching: matchedItemPositions.length > 0,
               machedCount: matchedItemPositions.length,
               searchedSelectedItemIdx: searchedSelectedItemIdx,

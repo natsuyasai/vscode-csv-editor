@@ -1,18 +1,30 @@
 .searchRoot {
   position: absolute;
   top: 0;
-  left: 60%;
+  right: 16px;
+  z-index: 100;
   display: flex;
-  width: 20rem;
-  height: 2rem;
   padding: 4px;
-  gap: 8px;
+  gap: 4px;
   border-radius: 4px;
-  align-items: center;
   background-color: var(--vscode-settings-textInputBackground, #313131);
 }
 
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.row {
+  display: flex;
+  height: 2rem;
+  gap: 4px;
+  align-items: center;
+}
+
 .searchInput {
+  width: 14rem;
   height: 100%;
   border-color: var(--vscode-focusBorder, #007acc);
   background-color: var(--vscode-settings-textInputBackground, #313131);

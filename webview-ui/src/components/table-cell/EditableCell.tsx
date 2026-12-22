@@ -2,6 +2,7 @@ import { CellContext } from "@tanstack/react-table";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
+import { isFocusInSearch } from "../../utilities/keyboardTarget";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
 import { RowData } from "../editable-table/types";
 import styles from "./EditableCell.module.scss";
@@ -65,7 +66,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   // focusedCellが変更されたときにフォーカスを当てる
   useEffect(() => {
-    if (isFocused && !isEditing && cellRef.current) {
+    // 仮想スクロールで描画し直されたときに、検索欄からフォーカスを奪わない
+    if (isFocused && !isEditing && cellRef.current && !isFocusInSearch()) {
       cellRef.current.focus();
     }
   }, [isFocused, isEditing]);
@@ -263,15 +265,23 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   // 行の高さは行の実体に紐づくため、表示位置ではなくデータ位置で取得する
   const rowHeight = getRowHeightFn ? getRowHeightFn(props.row.index) : undefined;
 
+  const searchHighlight = props.table.options.meta?.getSearchHighlight?.(rowIndex, columnIndex);
+  const searchClassName = {
+    none: "",
+    match: styles.cellSearchMatch,
+    current: styles.cellSearchCurrent,
+  }[searchHighlight ?? "none"];
+
   // セルのクラス名を決定
   const cellClassName = `${styles.cell} ${
     isFillRange ? styles.cellFillRange : isSelected ? styles.cellSelected : styles.cellNormal
-  }`;
+  } ${searchClassName}`;
 
   return (
     <div
       ref={cellRef}
       className={cellClassName}
+      data-search-match={searchHighlight}
       onClick={handleClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseEnter}

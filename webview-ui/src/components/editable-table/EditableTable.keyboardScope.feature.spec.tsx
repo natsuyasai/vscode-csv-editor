@@ -84,7 +84,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   Background(({ Given }) => {
     Given("2行2列の表を開いて左上のセルを選んでいる", () => {
       setupDomSize();
-      render(<EditableTable csvArray={CSV} theme="light" setCSVArray={vi.fn()} onApply={vi.fn()} />);
+      render(
+        <EditableTable csvArray={CSV} theme="light" setCSVArray={vi.fn()} onApply={vi.fn()} />
+      );
       fireEvent.mouseDown(cellOf(0, 0));
       fireEvent.mouseUp(cellOf(0, 0));
     });
@@ -109,8 +111,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       });
       Then('フォーカスは "<部品>" に残る', () => {
         const root = part!.getRootNode();
-        const focused =
-          root instanceof ShadowRoot ? root.activeElement : document.activeElement;
+        const focused = root instanceof ShadowRoot ? root.activeElement : document.activeElement;
         expect(focused).toBe(part);
       });
       And("矢印キーの標準の動作は妨げられない", () => {

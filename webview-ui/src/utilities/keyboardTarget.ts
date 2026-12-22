@@ -48,3 +48,8 @@ export function isOutsideTableNavigation(event: Event): boolean {
           NAVIGATION_OWNER_ROLES.has(node.getAttribute("role") ?? ""))
     );
 }
+
+/** フォーカスが検索欄（role="search"）の中にあるか */
+export function isFocusInSearch(): boolean {
+  return Boolean(document.activeElement?.closest('[role="search"]'));
+}
