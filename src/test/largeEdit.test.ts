@@ -723,4 +723,18 @@ suite("大容量モードでの編集と保存", function () {
     );
     await waitFor(() => activeTab()?.isDirty === false, "保存してタブが未保存でなくなる");
   });
+
+  test("一度に大量の行を挿入できる", async () => {
+    const uri = writeFile("many.csv", csvWithRows(5));
+    const editor = await openHarness(uri);
+    const handles = Array.from({ length: 200_000 }, (_, i) => -(i + 1));
+
+    await editor.apply([
+      { type: "insertRows", beforeHandle: null, handles, rows: handles.map(() => ["n", "n"]) },
+    ]);
+
+    assert.deepStrictEqual(editor.postedOf("large/error"), []);
+    assert.strictEqual(editor.document.dataRowCount, 200_005);
+    assert.strictEqual(editor.document.nextHandle, -200_001);
+  });
 });
