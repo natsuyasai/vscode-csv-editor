@@ -167,7 +167,8 @@ suite("大容量モードでの範囲コピーと貼り付け", function () {
       TEN_ROWS.slice(0, 3).map((row) => row.slice(0, 2)),
       "ファイルの順ではない"
     );
-    assert.deepStrictEqual(rows[0], ["r9", "a9"], "降順の先頭");
+    // 数字の並びは数として比べるので、a10 が a9 より後ろ（降順の先頭）
+    assert.deepStrictEqual(rows[0], ["r10", "a10"], "降順の先頭");
   });
 
   test("編集と追加した行を反映した範囲が返る", async () => {

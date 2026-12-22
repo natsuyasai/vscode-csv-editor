@@ -3,12 +3,7 @@
  * ワーカーでは vscode を import できないので、素のデータ（パス・文字コード・オフセット表・ハンドル・編集内容）だけを渡す。
  * 型だけを置く（ワーカーのバンドルに vscode を持ち込まないため、このファイルは何も import しない値を持たない）。
  */
-import type {
-  FilterCondition,
-  SearchDirection,
-  SortDirection,
-  SortKind,
-} from "../shared/large/query";
+import type { FilterCondition, SearchDirection, SortDirection } from "../shared/large/query";
 
 import type { LargeEncoding } from "./largeEncoding";
 import type { RowIndexSummary } from "./rowIndex";
@@ -81,8 +76,6 @@ export interface ViewJobResult {
   kind: "view";
   /** 表示順のハンドル（転送される） */
   handles: Float64Array;
-  /** ソートに使った比較の種類（ソートしないときは undefined） */
-  sortKind?: SortKind;
   stats: QueryJobStats;
 }
 

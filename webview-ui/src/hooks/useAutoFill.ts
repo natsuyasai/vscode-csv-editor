@@ -1,34 +1,89 @@
 import { useCallback, useState } from "react";
 import { identityRowIndexMapper } from "@/components/editable-table/rowIndexMapper";
+import { fillTarget, fillValues } from "@/utilities/autoFill";
+import { isInRange, unionRange, type CellRange } from "@/utilities/cellRange";
+
+type CellPosition = { row: number; col: number };
+type CellUpdate = { rowIdx: number; colIdx: number; value: string };
+
+const range = (start: number, end: number) =>
+  Array.from({ length: end - start + 1 }, (_, i) => start + i);
+
+/** source の値を target の向きへ続けたときの、書き込むセル（行は表示位置） */
+const buildFillCells = (
+  source: CellRange,
+  target: NonNullable<ReturnType<typeof fillTarget>>,
+  valueAt: (row: number, col: number) => string
+): CellUpdate[] => {
+  const { vertical, backward } = target;
+  // 縦は列ごと、横は行ごと（lines）に、並び（positions）を続ける
+  const lines = vertical
+    ? range(source.startCol, source.endCol)
+    : range(source.startRow, source.endRow);
+  const positions = vertical
+    ? range(source.startRow, source.endRow)
+    : range(source.startCol, source.endCol);
+  const targets = vertical
+    ? range(target.range.startRow, target.range.endRow)
+    : range(target.range.startCol, target.range.endCol);
+  if (backward) {
+    // 値は元の範囲に近い順に作る
+    targets.reverse();
+  }
+  return lines.flatMap((line) => {
+    const cellAt = (position: number) =>
+      vertical ? { row: position, col: line } : { row: line, col: position };
+    const values = positions.map((position) => {
+      const { row, col } = cellAt(position);
+      return valueAt(row, col);
+    });
+    return fillValues(values, targets.length, backward).map((value, i) => {
+      const { row, col } = cellAt(targets[i]);
+      return { rowIdx: row, colIdx: col, value };
+    });
+  });
+};
 
 /**
  * オートフィル機能を提供するカスタムフック
  *
- * エクセルのようなオートフィル機能を実装します。
- * セルの右下のフィルハンドルをドラッグすることで、
- * 値のコピーまたは連番での自動入力が可能です。
+ * 選択範囲の右下のフィルハンドルを縦か横へドラッグすると、選択範囲全体の値を元に続きを入力します。
+ * 値の続け方は utilities/autoFill を参照してください。
  *
- * フィル範囲(fillStartCell/fillEndCell)は「表示位置」(ソート・フィルター後の並び)で保持し、
- * `data` の参照と `updateCellsCallback` への書き込みは `viewToDataIndex` で
- * データ位置へ変換して行う。
+ * 範囲はすべて「表示位置」(ソート・フィルター後の並び)で扱い、`data` の参照と
+ * `updateCellsCallback` への書き込みは `viewToDataIndex` でデータ位置へ変換して行う。
+ *
+ * @param selectionRange - 現在の選択範囲。ハンドルがこの中にあれば範囲全体が元になる
+ * @param onFilled - 書き込んだ後に、元の範囲とフィルした範囲を合わせた矩形を受け取る
  */
 export const useAutoFill = <TData extends Record<string, unknown>>(
   data: TData[],
-  updateCellsCallback?: (cells: Array<{ rowIdx: number; colIdx: number; value: string }>) => void,
-  viewToDataIndex: (viewIndex: number) => number | undefined = identityRowIndexMapper.toDataIndex
+  updateCellsCallback?: (cells: CellUpdate[]) => void,
+  viewToDataIndex: (viewIndex: number) => number | undefined = identityRowIndexMapper.toDataIndex,
+  selectionRange?: CellRange | null,
+  onFilled?: (filledRange: CellRange) => void
 ) => {
-  const [fillStartCell, setFillStartCell] = useState<{ row: number; col: number } | null>(null);
-  const [fillEndCell, setFillEndCell] = useState<{ row: number; col: number } | null>(null);
+  const [sourceRange, setSourceRange] = useState<CellRange | null>(null);
+  const [fillStartCell, setFillStartCell] = useState<CellPosition | null>(null);
+  const [fillEndCell, setFillEndCell] = useState<CellPosition | null>(null);
   const [isFilling, setIsFilling] = useState(false);
 
   /**
    * フィルハンドルのドラッグ開始
    */
-  const handleFillStart = useCallback((row: number, col: number) => {
-    setFillStartCell({ row, col });
-    setFillEndCell({ row, col });
-    setIsFilling(true);
-  }, []);
+  const handleFillStart = useCallback(
+    (row: number, col: number) => {
+      setSourceRange(
+        selectionRange && isInRange(selectionRange, row, col)
+          ? selectionRange
+          : { startRow: row, endRow: row, startCol: col, endCol: col }
+      );
+      setFillStartCell({ row, col });
+      setFillEndCell({ row, col });
+      setIsFilling(true);
+    },
+    [selectionRange]
+  );
 
   /**
    * フィルハンドルのドラッグ中
@@ -45,136 +100,54 @@ export const useAutoFill = <TData extends Record<string, unknown>>(
    * フィルハンドルのドラッグ終了
    */
   const handleFillEnd = useCallback(() => {
-    if (!isFilling || !fillStartCell || !fillEndCell) {
-      setIsFilling(false);
-      setFillStartCell(null);
-      setFillEndCell(null);
-      return;
-    }
+    setIsFilling(false);
+    setSourceRange(null);
+    setFillStartCell(null);
+    setFillEndCell(null);
 
-    // 開始セルと終了セルが同じ場合は何もしない
-    if (fillStartCell.row === fillEndCell.row && fillStartCell.col === fillEndCell.col) {
-      setIsFilling(false);
-      setFillStartCell(null);
-      setFillEndCell(null);
-      return;
-    }
+    if (!isFilling || !sourceRange || !fillEndCell) return;
+    const target = fillTarget(sourceRange, fillEndCell.row, fillEndCell.col);
+    if (!target) return;
 
-    // 開始セルの値を取得
-    const startDataRow = viewToDataIndex(fillStartCell.row);
-    const startValue =
-      startDataRow === undefined
-        ? undefined
-        : (data[startDataRow]?.[`col${fillStartCell.col}`] as string | undefined);
-    if (startValue === undefined) {
-      setIsFilling(false);
-      setFillStartCell(null);
-      setFillEndCell(null);
-      return;
-    }
-
-    // フィル範囲を計算
-    const minRow = Math.min(fillStartCell.row, fillEndCell.row);
-    const maxRow = Math.max(fillStartCell.row, fillEndCell.row);
-    const minCol = Math.min(fillStartCell.col, fillEndCell.col);
-    const maxCol = Math.max(fillStartCell.col, fillEndCell.col);
-
-    // 数値かどうかチェック
-    const numValue = parseFloat(startValue);
-    const isNumber = !isNaN(numValue) && startValue.trim() !== "";
-
-    // フィル対象のセルを収集
-    const cellsToFill: Array<{ rowIdx: number; colIdx: number; value: string }> = [];
-
-    // 縦方向のフィル
-    if (fillStartCell.col === fillEndCell.col) {
-      for (let r = minRow; r <= maxRow; r++) {
-        if (r === fillStartCell.row) continue; // 開始セルはスキップ
-
-        let value: string;
-        if (isNumber) {
-          // 数値の場合は連番
-          const offset = r - fillStartCell.row;
-          value = String(numValue + offset);
-        } else {
-          // 文字列の場合はコピー
-          value = startValue;
-        }
-
-        cellsToFill.push({
-          rowIdx: r,
-          colIdx: fillStartCell.col,
-          value,
-        });
-      }
-    }
-    // 横方向のフィル
-    else if (fillStartCell.row === fillEndCell.row) {
-      for (let c = minCol; c <= maxCol; c++) {
-        if (c === fillStartCell.col) continue; // 開始セルはスキップ
-
-        let value: string;
-        if (isNumber) {
-          // 数値の場合は連番
-          const offset = c - fillStartCell.col;
-          value = String(numValue + offset);
-        } else {
-          // 文字列の場合はコピー
-          value = startValue;
-        }
-
-        cellsToFill.push({
-          rowIdx: fillStartCell.row,
-          colIdx: c,
-          value,
-        });
-      }
-    }
-    // 矩形範囲のフィル（コピーのみ）
-    else {
-      for (let r = minRow; r <= maxRow; r++) {
-        for (let c = minCol; c <= maxCol; c++) {
-          if (r === fillStartCell.row && c === fillStartCell.col) continue; // 開始セルはスキップ
-
-          cellsToFill.push({
-            rowIdx: r,
-            colIdx: c,
-            value: startValue,
-          });
-        }
-      }
-    }
-
-    // セルを更新
+    const cells = buildFillCells(sourceRange, target, (row, col) => {
+      const dataRow = viewToDataIndex(row);
+      const value = dataRow === undefined ? undefined : data[dataRow]?.[`col${col}`];
+      return typeof value === "string" ? value : "";
+    });
     // 範囲は表示位置で計算済み。書き込み先をデータ位置へ変換する
-    const dataCellsToFill = cellsToFill.flatMap((cell) => {
+    const dataCells = cells.flatMap((cell) => {
       const dataRow = viewToDataIndex(cell.rowIdx);
       return dataRow === undefined ? [] : [{ ...cell, rowIdx: dataRow }];
     });
-    if (dataCellsToFill.length > 0 && updateCellsCallback) {
-      updateCellsCallback(dataCellsToFill);
+    if (dataCells.length > 0 && updateCellsCallback) {
+      updateCellsCallback(dataCells);
+      onFilled?.(unionRange(sourceRange, target.range));
     }
-
-    setIsFilling(false);
-    setFillStartCell(null);
-    setFillEndCell(null);
-  }, [isFilling, fillStartCell, fillEndCell, data, updateCellsCallback, viewToDataIndex]);
+  }, [
+    isFilling,
+    sourceRange,
+    fillEndCell,
+    data,
+    updateCellsCallback,
+    viewToDataIndex,
+    onFilled,
+  ]);
 
   /**
-   * フィル範囲に含まれるかチェック
+   * ドラッグ中の範囲（元の範囲と、これからフィルする範囲）に含まれるかチェック
    */
   const isInFillRange = useCallback(
     (row: number, col: number): boolean => {
-      if (!isFilling || !fillStartCell || !fillEndCell) return false;
+      if (!isFilling || !sourceRange || !fillEndCell) return false;
 
-      const minRow = Math.min(fillStartCell.row, fillEndCell.row);
-      const maxRow = Math.max(fillStartCell.row, fillEndCell.row);
-      const minCol = Math.min(fillStartCell.col, fillEndCell.col);
-      const maxCol = Math.max(fillStartCell.col, fillEndCell.col);
-
-      return row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
+      const target = fillTarget(sourceRange, fillEndCell.row, fillEndCell.col);
+      return isInRange(
+        target ? unionRange(sourceRange, target.range) : sourceRange,
+        row,
+        col
+      );
     },
-    [isFilling, fillStartCell, fillEndCell]
+    [isFilling, sourceRange, fillEndCell]
   );
 
   return {

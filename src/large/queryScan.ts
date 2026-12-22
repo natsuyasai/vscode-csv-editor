@@ -9,10 +9,9 @@ import {
   findInRowWrapped,
   parseRecord,
   rowMatchesFilters,
-  sortKey,
   sortOrder,
-  SortKindDetector,
 } from "../shared/large/query";
+import { sortKey } from "../shared/sort/cellSort";
 
 import { decoderLabel } from "./largeEncoding";
 import type {
@@ -254,8 +253,7 @@ async function runViewJob(request: ViewJobRequest, context: ScanContext): Promis
   // 読む割合と、ソートする割合（ソートは進捗を送れないので、読み終えた時点で残りを割り当てる）
   const readShare = sort ? 0.8 : 1;
   const kept: number[] = [];
-  const values: string[] = [];
-  const detector = new SortKindDetector();
+  const keys: string[] = [];
   // 上限を超えたら、キーを溜め込む前に止める（ワーカーのメモリを守るため）
   const limit = sort ? (request.maxSortRows ?? Infinity) : Infinity;
   const overLimit = (rows: number) =>
@@ -281,9 +279,7 @@ async function runViewJob(request: ViewJobRequest, context: ScanContext): Promis
           throw overLimit(kept.length);
         }
         if (sort) {
-          const value = row[sort.column] ?? "";
-          detector.observe(value);
-          values.push(detach(value));
+          keys.push(sortKey(detach(row[sort.column] ?? "")));
         }
         return false;
       },
@@ -304,18 +300,14 @@ async function runViewJob(request: ViewJobRequest, context: ScanContext): Promis
       stats: { readMs, totalMs: performance.now() - startedAt, peakHeapUsed },
     };
   }
-  const kind = detector.kind;
-  for (let i = 0; i < values.length; i++) {
-    values[i] = sortKey(values[i], kind);
-  }
-  const sorted = sortOrder(values, sort.direction);
+  const sorted = sortOrder(keys, sort.direction);
   peakHeapUsed = Math.max(peakHeapUsed, heapUsed());
   const handles = new Float64Array(sorted.length);
   for (let i = 0; i < sorted.length; i++) {
     handles[i] = kept[sorted[i]];
   }
   const stats: QueryJobStats = { readMs, totalMs: performance.now() - startedAt, peakHeapUsed };
-  return { kind: "view", handles, sortKind: kind, stats };
+  return { kind: "view", handles, stats };
 }
 
 /** 正のハンドル（元の行）が昇順に並んでいるか（ソートしていない並び） */
