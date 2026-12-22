@@ -251,7 +251,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   // 行の高さを取得
   const getRowHeightFn = props.table.options.meta?.getRowHeight;
-  const rowHeight = getRowHeightFn ? getRowHeightFn(rowIndex) : undefined;
+  // 行の高さは行の実体に紐づくため、表示位置ではなくデータ位置で取得する
+  const rowHeight = getRowHeightFn ? getRowHeightFn(props.row.index) : undefined;
 
   // セルのクラス名を決定
   const cellClassName = `${styles.cell} ${

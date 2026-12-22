@@ -381,3 +381,23 @@ describe("EditableCell", () => {
     });
   });
 });
+
+describe("EditableCell 行の高さ", () => {
+  it("表示位置がデータ位置と違っても、行の高さはデータ位置で取得する", () => {
+    // ソート中: データ位置2の行が先頭(表示位置0)に表示されている
+    const getRowHeight = vi.fn((dataRowIndex: number) => (dataRowIndex === 2 ? 100 : 40));
+    const props = createMockProps({
+      row: { index: 2 } as never,
+      table: {
+        options: {
+          meta: { selectedCells: new Set(), getViewRowIndex: () => 0, getRowHeight },
+        },
+        getRowModel: () => ({ rows: [{ index: 2 }, { index: 0 }, { index: 1 }] }),
+      } as never,
+    });
+
+    render(<EditableCell {...props} />);
+
+    expect(screen.getByRole("button")).toHaveStyle({ height: "100px" });
+  });
+});
