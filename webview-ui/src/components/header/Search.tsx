@@ -1,5 +1,5 @@
 import { VscodeButton, VscodeIcon, VscodeTextfield } from "@vscode-elements/react-elements";
-import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { isImeComposing } from "@/utilities/ime";
 import type { SearchOptions } from "@/utilities/tableSearch";
@@ -53,12 +53,13 @@ const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 interface ToggleButtonProps {
   label: string;
-  icon: string;
   pressed: boolean;
   onToggle: () => void;
+  /** アイコン。名前は収集テスト（codicons.spec）のため呼び出し側で文字列リテラルで書く */
+  children: ReactNode;
 }
 
-const ToggleButton: FC<ToggleButtonProps> = ({ label, icon, pressed, onToggle }) => (
+const ToggleButton: FC<ToggleButtonProps> = ({ label, pressed, onToggle, children }) => (
   <VscodeButton
     aria-label={label}
     aria-pressed={pressed}
@@ -68,7 +69,7 @@ const ToggleButton: FC<ToggleButtonProps> = ({ label, icon, pressed, onToggle })
     onMouseDown={keepFocus}
     onClick={onToggle}
   >
-    <VscodeIcon name={icon} action-icon />
+    {children}
   </VscodeButton>
 );
 
@@ -247,18 +248,20 @@ export const Search: FC<SearchProps> = ({
             <>
               <ToggleButton
                 label="大文字と小文字を区別"
-                icon="case-sensitive"
                 pressed={options.caseSensitive}
                 onToggle={() =>
                   onOptionsChange({ ...options, caseSensitive: !options.caseSensitive })
                 }
-              />
+              >
+                <VscodeIcon name="case-sensitive" action-icon />
+              </ToggleButton>
               <ToggleButton
                 label="セル全体が一致"
-                icon="whole-word"
                 pressed={options.wholeCell}
                 onToggle={() => onOptionsChange({ ...options, wholeCell: !options.wholeCell })}
-              />
+              >
+                <VscodeIcon name="whole-word" action-icon />
+              </ToggleButton>
             </>
           )}
           {status !== undefined && (
