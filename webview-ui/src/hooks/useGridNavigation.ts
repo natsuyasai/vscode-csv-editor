@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import { isInRange, type CellRange } from "@/utilities/cellRange";
+import type { GridSelection } from "@/utilities/followSelection";
 import { movePosition, tabPosition, type GridSize } from "@/utilities/gridNavigation";
 import { rangeArea, type CellPosition } from "@/utilities/gridSelection";
 import { isOutsideTableNavigation } from "@/utilities/keyboardTarget";
-import type { GridSelection } from "./useCellSelection";
 
 /** 編集を確定した後の移動方向（下 / Tab / Shift+Tab） */
 export type AfterEditMove = "down" | "next" | "previous";

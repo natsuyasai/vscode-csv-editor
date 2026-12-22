@@ -138,6 +138,7 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // セル選択機能
   const {
+    followView,
     selection,
     selectionRange,
     selectedCount,
@@ -158,7 +159,6 @@ export const EditableTable: FC<EditableTableProps> = ({
     clearSelectedValues,
     handlePaste,
     clearSelection,
-    clampSelection,
   } = useCellSelection(data, noopSetData, _updateCells, viewToDataIndex);
 
   const activeCell = selection?.active ?? null;
@@ -460,6 +460,9 @@ export const EditableTable: FC<EditableTableProps> = ({
   const viewRows = table.getRowModel().rows;
   const rowIndexMapper = useMemo(() => createRowIndexMapper(viewRows), [viewRows]);
   rowIndexMapperRef.current = rowIndexMapper;
+  // 選択は表示位置で持つため、行の移動に追従させる
+  const viewRowIds = useMemo(() => viewRows.map((row) => row.id), [viewRows]);
+  followView(viewRowIds, columnCount, (rowId) => data.some((row) => row[ROW_ID_KEY] === rowId));
 
   // 仮想スクロールのための参照
   const tableContainerRef = useRef<HTMLDivElement>(null);
@@ -527,17 +530,10 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCellMouseUp();
   });
 
-  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・検索結果は
-  // 別の行を指してしまうため破棄する
+  // ソート・フィルターで表示順が変わると、表示位置で持つ検索結果は別の行を指すため破棄する
   useEffect(() => {
-    clearSelection();
     clearMatches();
-  }, [sorting, columnFilters, clearSelection, clearMatches]);
-
-  // 元に戻す等で表が小さくなったら、範囲外になった選択を外す
-  useEffect(() => {
-    clampSelection(viewRows.length, columnCount);
-  }, [viewRows.length, columnCount, clampSelection]);
+  }, [sorting, columnFilters, clearMatches]);
 
   // rowHeightまたは個別の行の高さが変更されたときにvirtualizerを再計算
   useEffect(() => {

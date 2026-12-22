@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
+import type { GridSelection } from "@/utilities/followSelection";
 import type { CellPosition } from "@/utilities/gridSelection";
 import { scrollLeftToReveal } from "@/utilities/scrollReveal";
-import type { GridSelection } from "./useCellSelection";
 
 interface UseActiveCellViewOptions {
   selection: GridSelection | null;
@@ -57,16 +57,23 @@ export const useActiveCellView = ({
     [findCellButton]
   );
 
-  // 選択が変わったときだけ反映する（列幅の変更などではスクロールしない）
-  const appliedRef = useRef<GridSelection | null>(null);
+  // スクロールとフォーカスは、選択の操作ごとに1回だけ反映する
+  // （並びの変化への追従や列幅の変更では、スクロールもフォーカスの移動もしない）
+  const appliedRef = useRef<GridSelection["request"] | null>(null);
   useLayoutEffect(() => {
-    if (selection === null || selection === appliedRef.current) return;
-    appliedRef.current = selection;
-    if (selection.reveals) {
-      revealCell(selection[selection.reveals]);
-    }
-    if (selection.requestsFocus) {
-      focusCell(selection.active);
+    if (selection === null) return;
+    const { request, active } = selection;
+    if (request !== appliedRef.current) {
+      appliedRef.current = request;
+      if (request.reveals) {
+        revealCell(selection[request.reveals]);
+      }
+      if (request.focus) {
+        focusCell(active);
+      }
+    } else if (request.focus && document.activeElement === document.body) {
+      // 並び替えで行の要素が移動すると、フォーカスが外れるため戻す
+      focusCell(active);
     }
   }, [selection, revealCell, focusCell]);
 
