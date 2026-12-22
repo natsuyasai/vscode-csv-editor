@@ -39,11 +39,17 @@ export function useLargeSelection(bounds: GridBounds) {
   const draggingRef = useRef(false);
   /** 次の描画で選択中のセルへフォーカスを移すか */
   const focusRequestRef = useRef(false);
+  /**
+   * 選択中のセルの列が見えるように横にスクロールするか。
+   * マウスでの選択（押した場所が動かないようにする）と、行の全体の選択（行番号の位置から動かさない）ではしない
+   */
+  const revealColumnRef = useRef(true);
 
   const changeSelection = useCallback(
     (next: SelectionKind, from: CellPosition, to: CellPosition, focus: boolean) => {
       anchorRef.current = from;
       kindRef.current = next;
+      revealColumnRef.current = next !== "rows";
       setAnchor(from);
       setKind(next);
       setFocusedCell(to);
@@ -139,10 +145,11 @@ export function useLargeSelection(bounds: GridBounds) {
       e.preventDefault();
       commitEditing();
       select(cell, true, true);
-      return;
+    } else {
+      select(cell);
+      draggingRef.current = e.button === 0;
     }
-    select(cell);
-    draggingRef.current = e.button === 0;
+    revealColumnRef.current = false;
   };
 
   /** 行番号の mousedown。行全体を選択し、Shift を押していれば起点の行から広げる */
@@ -167,12 +174,14 @@ export function useLargeSelection(bounds: GridBounds) {
       commitEditing();
     }
     selectColumns(e.shiftKey ? (anchorRef.current?.col ?? col) : col, col);
+    revealColumnRef.current = false;
   };
 
   /** ドラッグ中にセルへ入ったら、そのセルまで範囲を広げる */
   const enterCell = (cell: CellPosition) => {
     if (draggingRef.current) {
       select(cell, true, true);
+      revealColumnRef.current = false;
     }
   };
 
@@ -184,6 +193,7 @@ export function useLargeSelection(bounds: GridBounds) {
     /** 選択している範囲（データ行だけ。表の大きさには収めていない） */
     selection,
     focusRequestRef,
+    revealColumnRef,
     select,
     selectRange,
     selectRows,

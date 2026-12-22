@@ -66,6 +66,27 @@
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 
+.headerCell {
+  position: relative;
+}
+
+// 列幅を調整する右端のつまみ
+.resizeHandle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: col-resize;
+
+  &:hover {
+    background-color: var(--vscode-focusBorder);
+  }
+}
+
 // 行番号セル
 .indexCell {
   display: flex;

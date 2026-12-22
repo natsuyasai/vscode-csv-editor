@@ -397,6 +397,99 @@ export const SelectRowsAndColumns: Story = {
   },
 };
 
+const MANY_COLUMNS = Array.from({ length: 20 }, (_, i) => `c${String(i + 1)}`);
+
+/** 横方向に、固定ヘッダーの下の表示領域に収まっているか */
+const isInViewX = (element: HTMLElement, cell: HTMLElement) => {
+  const rect = cell.getBoundingClientRect();
+  const view = element.getBoundingClientRect();
+  return rect.left >= view.left - 1 && rect.right <= view.left + element.clientWidth + 1;
+};
+
+export const HorizontalScrollByKeys: Story = {
+  name: "列が多い表でキー操作に合わせて横にスクロール",
+  args: { source: new GeneratedRowSource(MANY_COLUMNS, 1000), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    await userEvent.click(cellAt(canvasElement, 2, 0));
+
+    await userEvent.keyboard("{End}");
+    await waitFor(() => expect(cellAt(canvasElement, 2, 19)).toHaveFocus());
+    await expect(isInViewX(element, cellAt(canvasElement, 2, 19))).toBe(true);
+
+    for (let i = 0; i < 10; i++) {
+      await userEvent.keyboard("{ArrowLeft}");
+    }
+    await waitFor(() => expect(cellAt(canvasElement, 2, 9)).toHaveFocus());
+    await expect(isInViewX(element, cellAt(canvasElement, 2, 9))).toBe(true);
+
+    await userEvent.keyboard("{Home}");
+    await waitFor(() => expect(element.scrollLeft).toBe(0));
+
+    // 横にスクロールした状態で行番号をクリックしても、先頭の列へは戻らない
+    element.scrollLeft = 20;
+    await userEvent.click(canvas.getByRole("rowheader", { name: "3" }));
+    await waitFor(() => expect(cellAt(canvasElement, 3, 0)).toHaveFocus());
+    await expect(element.scrollLeft).toBe(20);
+  },
+};
+
+export const HorizontalScrollByJump: Story = {
+  name: "検索の一致へのジャンプで横にもスクロール",
+  args: {
+    source: new GeneratedRowSource(MANY_COLUMNS, 1000),
+    theme: "light",
+    jump: { row: 500, col: 15, seq: 1 },
+  },
+  play: async ({ canvasElement }) => {
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(cellAt(canvasElement, 501, 15)).toBeVisible());
+    await waitFor(() => expect(isInViewX(element, cellAt(canvasElement, 501, 15))).toBe(true));
+  },
+};
+
+export const ResizeColumn: Story = {
+  name: "列ヘッダーの右端のドラッグで列幅を変え、ダブルクリックで自動調整",
+  args: {
+    source: new InMemoryRowSource(
+      ["id", "name"],
+      [
+        ["1", "とても長い内容の値がここに入っているので既定の幅には収まらない文字列"],
+        ["2", "b"],
+      ]
+    ),
+    theme: "light",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idHeader = canvas.getByRole("columnheader", { name: "id" });
+    const handle = canvas.getByRole("button", { name: "列「id」の幅を調整" });
+    const rect = handle.getBoundingClientRect();
+    const at = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: handle, coords: { clientX: at.x, clientY: at.y } },
+      { target: handle, coords: { clientX: at.x + 100, clientY: at.y } },
+      { keys: "[/MouseLeft]" },
+    ]);
+    await expect(Math.round(idHeader.getBoundingClientRect().width)).toBe(250);
+    await expect(Math.round(cellAt(canvasElement, 1, 0).getBoundingClientRect().width)).toBe(250);
+    // 列の選択にはならない
+    await expect(idHeader).toHaveAttribute("aria-selected", "false");
+
+    // 内容に合わせた幅にすると、長い値が折り返さずに収まる
+    await userEvent.dblClick(canvas.getByRole("button", { name: "列「name」の幅を調整" }));
+    const text = within(cellAt(canvasElement, 1, 1)).getByText(/とても長い/);
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    await expect(range.getClientRects()).toHaveLength(1);
+    await expect(cellAt(canvasElement, 1, 1).getBoundingClientRect().width).toBeGreaterThan(150);
+    await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+  },
+};
+
 /** 書き込んだ内容を持つだけのクリップボード（Story の実行環境ではクリップボードの権限が無いため） */
 class MemoryClipboard implements LargeTableClipboard {
   text = "";

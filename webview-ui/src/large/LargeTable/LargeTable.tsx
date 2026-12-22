@@ -12,11 +12,18 @@ import type { SortState } from "../LargeApp/largeQuery";
 import { createHandleAllocator } from "../rowSource/handleAllocator";
 import type { RowSource } from "../rowSource/RowSource";
 import { useRowSource } from "../rowSource/useRowSource";
-import { HEADER_ROW, revealOffset, type CellPosition } from "./cellNavigation";
+import {
+  HEADER_ROW,
+  revealHorizontalOffset,
+  revealOffset,
+  type CellPosition,
+} from "./cellNavigation";
+import { autoColumnWidth, measureTextWidth } from "./columnWidth";
 import { LargeCellEditor } from "./LargeCellEditor";
 import { isInRange } from "./largeSelection";
 import styles from "./LargeTable.module.scss";
 import { computeScrollScale, rowDomTop, toDomOffset, toVirtualOffset } from "./scrollScaling";
+import { useLargeColumnWidths } from "./useLargeColumnWidths";
 import { useLargeRangeActions, type LargeTableClipboard } from "./useLargeRangeActions";
 import { useLargeSelection } from "./useLargeSelection";
 import { useLargeTableEditing } from "./useLargeTableEditing";
@@ -29,8 +36,10 @@ export const LARGE_ROW_HEIGHT = 40;
 export const LARGE_HEADER_HEIGHT = 40;
 /** フィルタ行（ヘッダーの下に固定表示する）の高さ */
 export const LARGE_FILTER_ROW_HEIGHT = 36;
-/** 列幅（通常モードの既定と同じ） */
+/** 列幅の既定（通常モードの既定と同じ） */
 export const LARGE_COLUMN_WIDTH = 150;
+/** 列名の横のソートボタンの幅（自動調整で列名が隠れないようにする） */
+const SORT_BUTTON_WIDTH = 24;
 /** 表示範囲の前後に余分に描画する行数 */
 const OVERSCAN = 10;
 
@@ -92,6 +101,7 @@ const sortIndicator = (sort: SortState | null, col: number) =>
  *   スクロール位置を比例で変換する（scrollScaling.ts）。これで末尾行までスクロールバーで移動できる
  * - セルの選択（クリック・矢印キー・Tab）と矩形の範囲選択（ドラッグ・Shift+クリック・Shift+矢印キー）、
  *   行番号・列ヘッダーのクリックで行・列の全体を選択する（useLargeSelection.ts）。
+ *   列幅は列ヘッダーの右端のドラッグ・ダブルクリックで変える（useLargeColumnWidths.ts）。
  * - セル・ヘッダーの編集、行の挿入・削除（行番号・セルの右クリックメニュー、Ctrl+Shift+I/B/D）。
  *   編集は source.applyOps に渡す（useLargeTableEditing.ts）。source が applyOps を持たない・readOnly のときは選択だけ
  * - 範囲の Ctrl+C / Ctrl+X / Ctrl+V / Delete（useLargeRangeActions.ts。10万セルまで。readOnly のときはコピーだけ）
@@ -185,6 +195,9 @@ export function LargeTable({
     reportOffsetRef.current?.();
   }, [scale]);
 
+  const columns = useLargeColumnWidths(header.length, LARGE_COLUMN_WIDTH);
+  const indexWidth = rowIndexWidth(rowCount);
+
   const items = virtualizer.getVirtualItems();
   const firstIndex = items.length > 0 ? items[0].index : 0;
   const lastIndex = items.length > 0 ? items[items.length - 1].index : -1;
@@ -236,12 +249,42 @@ export function LargeTable({
     }
   };
 
-  // 選択したセルが表示領域の外なら、その行が見える位置までスクロールする。
-  // スクロール位置は仮想座標で計算し、DOM の位置へ変換して設定する（ジャンプと同じ方法）
+  // 列の右端の内容に合わせる（描画している行と列名の幅を測る）
+  const fitColumn = (col: number) => {
+    const container = scrollRef.current;
+    if (!container) {
+      return;
+    }
+    const texts = items.map((item) => source.getRow(item.index)?.[col] ?? "");
+    columns.setWidth(
+      col,
+      autoColumnWidth({
+        contentWidth: measureTextWidth(container, texts),
+        headerWidth: measureTextWidth(container, [header[col] ?? ""], true),
+        headerExtra: query ? SORT_BUTTON_WIDTH : 0,
+      })
+    );
+  };
+
+  // 選択したセルが表示領域の外なら、その行・列が見える位置までスクロールする。
+  // 行のスクロール位置は仮想座標で計算し、DOM の位置へ変換して設定する（ジャンプと同じ方法）
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!focusedCell || !element) {
       return;
+    }
+    if (cursor.revealColumnRef.current) {
+      const start = columns.columnStart(focusedCell.col, indexWidth);
+      // 先頭の列は、行番号が見える左端まで戻す
+      const left = revealHorizontalOffset(
+        focusedCell.col === 0 ? 0 : start,
+        start + columns.widthOf(focusedCell.col),
+        element.scrollLeft,
+        element.clientWidth
+      );
+      if (left !== null) {
+        element.scrollLeft = left;
+      }
     }
     const target = revealOffset(
       focusedCell.row,
@@ -288,7 +331,8 @@ export function LargeTable({
       `[data-cell="${cellKey(focusedCell.row, focusedCell.col)}"]`
     );
     if (element && takeFocusRequest()) {
-      element.focus();
+      // スクロールは上の効果で行うため、フォーカスの移動ではスクロールしない
+      element.focus({ preventScroll: true });
     }
   });
 
@@ -337,18 +381,13 @@ export function LargeTable({
 
   const virtualOffset = virtualizer.scrollOffset ?? 0;
   const domOffset = toDomOffset(virtualOffset, scale);
-  const indexWidth = rowIndexWidth(rowCount);
-  const tableWidth = indexWidth + header.length * LARGE_COLUMN_WIDTH;
-  const columnStyle = {
-    width: `${String(LARGE_COLUMN_WIDTH)}px`,
-    minWidth: `${String(LARGE_COLUMN_WIDTH)}px`,
-    maxWidth: `${String(LARGE_COLUMN_WIDTH)}px`,
-  };
-  const indexStyle = {
-    width: `${String(indexWidth)}px`,
-    minWidth: `${String(indexWidth)}px`,
-    maxWidth: `${String(indexWidth)}px`,
-  };
+  const tableWidth = indexWidth + columns.totalWidth;
+  const fixedWidth = (width: number) => ({
+    width: `${String(width)}px`,
+    minWidth: `${String(width)}px`,
+    maxWidth: `${String(width)}px`,
+  });
+  const indexStyle = fixedWidth(indexWidth);
 
   return (
     <div
@@ -379,15 +418,15 @@ export function LargeTable({
                 // 列名は重複しうるため位置をキーにする
                 key={col}
                 scope="col"
-                // ソートボタンを含めても列名がアクセシブルネームになるようにする
-                aria-label={query ? name : undefined}
+                // ソートボタン・幅の調整を含めても列名がアクセシブルネームになるようにする
+                aria-label={name}
                 aria-sort={query ? sortAttribute(query.sort, col) : undefined}
                 aria-selected={isFocused(HEADER_ROW, col) || isWholeColumn(col)}
                 data-active={isActiveColumn(col)}
                 tabIndex={isFocused(HEADER_ROW, col) ? 0 : -1}
                 data-cell={cellKey(HEADER_ROW, col)}
                 className={cellClass(HEADER_ROW, col, styles.headerCell)}
-                style={columnStyle}
+                style={fixedWidth(columns.widthOf(col))}
                 title={name}
                 onMouseDown={(e) => pressColumnHeader(e, col)}
                 onDoubleClick={(e) => {
@@ -416,6 +455,26 @@ export function LargeTable({
                   ) : (
                     name
                   ))}
+                {/* 列幅はマウスで調整する（ドラッグ・ダブルクリック） */}
+                <div
+                  role="button"
+                  tabIndex={-1}
+                  aria-label={`列「${name}」の幅を調整`}
+                  className={styles.resizeHandle}
+                  onMouseDown={(e) => {
+                    // 列の選択を始めない
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (e.button === 0) {
+                      columns.startResize(col, e.clientX);
+                    }
+                  }}
+                  onDoubleClick={(e) => {
+                    // 列名の編集を始めない
+                    e.stopPropagation();
+                    fitColumn(col);
+                  }}
+                />
               </th>
             ))}
           </tr>
@@ -423,7 +482,11 @@ export function LargeTable({
             <tr className={styles.row} style={{ height: `${String(LARGE_FILTER_ROW_HEIGHT)}px` }}>
               <td className={styles.indexFilterCell} style={indexStyle} />
               {header.map((name, col) => (
-                <td key={col} className={styles.filterCell} style={columnStyle}>
+                <td
+                  key={col}
+                  className={styles.filterCell}
+                  style={fixedWidth(columns.widthOf(col))}
+                >
                   <FilterInput
                     ariaLabel={`列「${name}」のフィルター`}
                     column={{
@@ -473,7 +536,7 @@ export function LargeTable({
                     tabIndex={isFocused(item.index, col) ? 0 : -1}
                     data-cell={cellKey(item.index, col)}
                     className={cellClass(item.index, col, styles.cell)}
-                    style={columnStyle}
+                    style={fixedWidth(columns.widthOf(col))}
                     onMouseDown={(e) => pressCell(e, { row: item.index, col })}
                     onMouseEnter={() => enterCell({ row: item.index, col })}
                     onDoubleClick={() => startEditing({ row: item.index, col })}

@@ -1,4 +1,10 @@
-import { HEADER_ROW, moveCell, revealOffset, navigateCell } from "./cellNavigation";
+import {
+  HEADER_ROW,
+  moveCell,
+  revealOffset,
+  navigateCell,
+  revealHorizontalOffset,
+} from "./cellNavigation";
 
 const bounds = { rowCount: 5, colCount: 3 };
 
@@ -141,5 +147,25 @@ describe("navigateCell（移動のキー）", () => {
     expect(go("a", true)).toBeNull();
     expect(go("PageUp", true)).toBeNull();
     expect(go("PageDown", true)).toBeNull();
+  });
+});
+
+describe("revealHorizontalOffset（横方向に表示するスクロール位置）", () => {
+  test("収まっていれば null", () => {
+    expect(revealHorizontalOffset(100, 250, 0, 400)).toBeNull();
+  });
+
+  test("左に隠れていれば左端、右に隠れていれば右端を合わせる", () => {
+    expect(revealHorizontalOffset(100, 250, 200, 400)).toBe(100);
+    expect(revealHorizontalOffset(500, 650, 0, 400)).toBe(250);
+  });
+
+  test("表示領域より広い列は左端を合わせる", () => {
+    expect(revealHorizontalOffset(500, 1100, 0, 400)).toBe(500);
+    expect(revealHorizontalOffset(500, 1100, 500, 400)).toBeNull();
+  });
+
+  test("表示領域の幅が分からなければ null", () => {
+    expect(revealHorizontalOffset(500, 650, 0, 0)).toBeNull();
   });
 });

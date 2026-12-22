@@ -105,6 +105,29 @@ export function navigateCell(
 }
 
 /**
+ * 横方向の範囲 [start, end) を表示領域（scrollLeft から width）に収めるためのスクロール位置
+ * （収まっていれば null）。表示領域より広い列は左端を合わせる
+ */
+export function revealHorizontalOffset(
+  start: number,
+  end: number,
+  scrollLeft: number,
+  width: number
+): number | null {
+  if (width <= 0) {
+    return null;
+  }
+  if (start < scrollLeft) {
+    return start;
+  }
+  if (end > scrollLeft + width) {
+    const next = Math.min(start, end - width);
+    return next === scrollLeft ? null : next;
+  }
+  return null;
+}
+
+/**
  * データ行 row を表示領域に収めるための仮想スクロール位置を返す（収まっていれば null）。
  * 位置は行高×行番号の仮想座標（DOM の位置へは scrollScaling の toDomOffset で変換する）
  */
