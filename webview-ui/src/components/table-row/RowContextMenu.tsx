@@ -1,4 +1,5 @@
 import { FC } from "react";
+import { formatShortcut } from "@/utilities/shortcutLabel";
 import { BaseContextMenu, ContextMenuItem } from "../common/BaseContextMenu";
 
 interface RowContextMenuProps {
@@ -10,27 +11,28 @@ interface RowContextMenuProps {
   className?: string;
 }
 
-const rowMenuData: ContextMenuItem[] = [
+// ショートカット表記は実行環境で変わるため、開くときに作る
+const rowMenuData = (): ContextMenuItem[] => [
   {
-    label: "Delete Row",
-    keybinding: "Ctrl+Shift+D",
+    label: "行を削除",
+    keybinding: formatShortcut("Mod+Shift+D"),
     value: "deleteRow",
     tabindex: 0,
   },
   {
-    label: "Insert Row Above",
-    keybinding: "Ctrl+Shift+I",
+    label: "上に行を挿入",
+    keybinding: formatShortcut("Mod+Shift+I"),
     value: "insertRowAbove",
     tabindex: 1,
   },
   {
-    label: "Insert Row Below",
-    keybinding: "Ctrl+Shift+B",
+    label: "下に行を挿入",
+    keybinding: formatShortcut("Mod+Shift+B"),
     value: "insertRowBelow",
     tabindex: 2,
   },
 ];
 
 export const RowContextMenu: FC<RowContextMenuProps> = (props) => {
-  return <BaseContextMenu {...props} data={rowMenuData} />;
+  return <BaseContextMenu {...props} data={rowMenuData()} />;
 };

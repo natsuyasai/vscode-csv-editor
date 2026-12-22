@@ -56,11 +56,11 @@ const createMatchFinder = (rows: Array<Record<string, unknown>>, columnCount?: n
  * 検索中はフォーカスを検索欄に残すので、ここではセルを選択せずスクロールだけを行う。
  *
  * @param viewRows - 検索対象の行データ（表示されている並び＝ソート・フィルター後）
- * @param scrollToRow - 表示位置の行へスクロールする関数（仮想スクローラ経由で個別の行高さが反映される）
+ * @param scrollToMatchCell - 表示位置のセルへスクロールする関数（仮想スクローラ経由で個別の行高さが反映される）
  */
 export const useTableSearch = <TData extends Record<string, unknown>>(
   viewRows: TData[],
-  scrollToRow: (viewRowIdx: number) => void,
+  scrollToMatchCell: (viewRowIdx: number, colIdx: number) => void,
   { startPosition = null, columnCount, onClose, onReplaceCells }: UseTableSearchOptions = {}
 ) => {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -128,7 +128,7 @@ export const useTableSearch = <TData extends Record<string, unknown>>(
   const scrollToMatch = (found: SearchPosition[], index: number) => {
     const match = found[index];
     if (match) {
-      scrollToRow(match.rowIdx);
+      scrollToMatchCell(match.rowIdx, match.colIdx);
     }
   };
 

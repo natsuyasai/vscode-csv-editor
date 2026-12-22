@@ -5,7 +5,7 @@ import { ROW_IDX_KEY, ROW_ID_KEY } from "@/types";
 
 describe("useTableSearch", () => {
   let mockData: Array<Record<string, unknown>>;
-  let mockScrollToRow: Mock<(viewRowIdx: number) => void>;
+  let mockScrollToRow: Mock<(viewRowIdx: number, colIdx: number) => void>;
 
   beforeEach(() => {
     mockData = [
@@ -20,7 +20,7 @@ describe("useTableSearch", () => {
       },
     ];
 
-    mockScrollToRow = vi.fn<(viewRowIdx: number) => void>();
+    mockScrollToRow = vi.fn<(viewRowIdx: number, colIdx: number) => void>();
   });
 
   afterEach(() => {
@@ -59,7 +59,7 @@ describe("useTableSearch", () => {
     expect(result.current.searchedSelectedItemIdx).toBe(0);
 
     // 最初のマッチ位置にスクロール
-    expect(mockScrollToRow).toHaveBeenCalledWith(0);
+    expect(mockScrollToRow).toHaveBeenCalledWith(0, 2);
   });
 
   it("handleSearchで大文字小文字を区別しない", () => {
@@ -107,7 +107,7 @@ describe("useTableSearch", () => {
     });
 
     expect(result.current.searchedSelectedItemIdx).toBe(1);
-    expect(mockScrollToRow).toHaveBeenLastCalledWith(1);
+    expect(mockScrollToRow).toHaveBeenLastCalledWith(1, 2);
   });
 
   it("handleNextSearchで最後の検索結果から最初に戻る", () => {
@@ -129,7 +129,7 @@ describe("useTableSearch", () => {
     });
 
     expect(result.current.searchedSelectedItemIdx).toBe(0);
-    expect(mockScrollToRow).toHaveBeenLastCalledWith(0);
+    expect(mockScrollToRow).toHaveBeenLastCalledWith(0, 2);
   });
 
   it("handlePreviousSearchで前の検索結果に移動", () => {
@@ -151,7 +151,7 @@ describe("useTableSearch", () => {
     });
 
     expect(result.current.searchedSelectedItemIdx).toBe(0);
-    expect(mockScrollToRow).toHaveBeenLastCalledWith(0);
+    expect(mockScrollToRow).toHaveBeenLastCalledWith(0, 2);
   });
 
   it("handlePreviousSearchで最初の検索結果から最後に戻る", () => {
@@ -168,7 +168,7 @@ describe("useTableSearch", () => {
     });
 
     expect(result.current.searchedSelectedItemIdx).toBe(1);
-    expect(mockScrollToRow).toHaveBeenLastCalledWith(1);
+    expect(mockScrollToRow).toHaveBeenLastCalledWith(1, 2);
   });
 
   it("handleCloseSearchで検索状態をリセット", () => {
@@ -311,7 +311,7 @@ describe("useTableSearch", () => {
       act(() => result.current.handleReplace("hit!"));
       expect(onReplaceCells).toHaveBeenLastCalledWith([{ rowIdx: 0, colIdx: 0, value: "hit!" }]);
       expect(current(result)).toEqual({ rowIdx: 1, colIdx: 1 });
-      expect(mockScrollToRow).toHaveBeenLastCalledWith(1);
+      expect(mockScrollToRow).toHaveBeenLastCalledWith(1, 1);
     });
 
     it("すべて置換すると1回でまとめて通知し、件数を表示する", () => {

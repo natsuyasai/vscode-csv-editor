@@ -1,10 +1,13 @@
 import { HEADER_ROW } from "./cellNavigation";
 import {
   clampRange,
+  columnsRange,
   extendCell,
   isInRange,
   rangeCellCount,
+  rowsRange,
   selectionRange,
+  wholeRange,
 } from "./largeSelection";
 
 const bounds = { rowCount: 10, colCount: 4 };
@@ -85,5 +88,37 @@ describe("extendCell（Shift+矢印で範囲を広げる先）", () => {
   test("ヘッダーからや矢印以外のキーは範囲を広げない（null）", () => {
     expect(extendCell({ row: HEADER_ROW, col: 1 }, "ArrowDown", bounds)).toBeNull();
     expect(extendCell({ row: 3, col: 1 }, "Tab", bounds)).toBeNull();
+  });
+});
+
+describe("行・列・全体の範囲", () => {
+  const grid = { rowCount: 5, colCount: 3 };
+
+  test("行の範囲は起点の行から選択中の行までの、すべての列", () => {
+    expect(rowsRange({ row: 3, col: 0 }, { row: 1, col: 0 }, grid)).toEqual({
+      startRow: 1,
+      endRow: 4,
+      startCol: 0,
+      endCol: 3,
+    });
+  });
+
+  test("列の範囲は起点の列から選択中の列までの、すべてのデータ行", () => {
+    expect(columnsRange({ row: 0, col: 2 }, { row: -1, col: 1 }, grid)).toEqual({
+      startRow: 0,
+      endRow: 5,
+      startCol: 1,
+      endCol: 3,
+    });
+  });
+
+  test("データ行が無ければ範囲は無い", () => {
+    const empty = { rowCount: 0, colCount: 3 };
+    expect(columnsRange({ row: 0, col: 0 }, { row: -1, col: 0 }, empty)).toBeNull();
+    expect(wholeRange(empty)).toBeNull();
+  });
+
+  test("全体の範囲はすべてのデータ行と列", () => {
+    expect(wholeRange(grid)).toEqual({ startRow: 0, endRow: 5, startCol: 0, endCol: 3 });
   });
 });

@@ -49,6 +49,7 @@ suite("大容量モードのメッセージ型ガード", () => {
       { type: "large/search", jobId: 3, query: "a", from: 2, fromCol: 0, direction: "forward" },
       { type: "large/search", jobId: 3, query: "a", from: 2, fromCol: 5, direction: "backward" },
       { type: "large/cancel", jobId: 3 },
+      { type: "large/flushed", reqId: 1 },
       { type: "large/getRange", reqId: 4, range },
       {
         type: "large/getRange",
@@ -122,6 +123,8 @@ suite("大容量モードのメッセージ型ガード", () => {
       { type: "large/search", jobId: 1, query: "a", from: 0, fromCol: "1", direction: "forward" },
       { type: "large/cancel" },
       { type: "large/cancel", jobId: -1 },
+      { type: "large/flushed" },
+      { type: "large/flushed", reqId: -1 },
       { type: "large/getRange", reqId: 1 },
       { type: "large/getRange", reqId: 1, range: { ...range, endRow: "1" } },
       { type: "large/getRange", reqId: 1, range: { ...range, startRow: 5, endRow: 4 } },
@@ -147,6 +150,7 @@ suite("大容量モードのメッセージ型ガード", () => {
     };
     const valid: unknown[] = [
       init,
+      { type: "large/flush", reqId: 1 },
       { ...init, header: [], rowCount: 0, indexing: true, restrictions: [] },
       // nextHandle: 次に使う追加行の負のハンドル（webview はこれより小さい値から採番する）
       { ...init, nextHandle: -1 },
@@ -188,6 +192,8 @@ suite("大容量モードのメッセージ型ガード", () => {
       { type: "large/error", message: "失敗", jobId: 4 },
     ];
     const invalid: unknown[] = [
+      { type: "large/flush" },
+      { type: "large/flush", reqId: "1" },
       undefined,
       null,
       "large/init",

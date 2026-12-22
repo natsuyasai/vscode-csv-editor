@@ -1,0 +1,60 @@
+import { render, screen } from "@testing-library/react";
+import { HeaderCelContextMenu } from "@/components/header/HeaderCelContextMenu";
+import { RowContextMenu } from "./RowContextMenu";
+
+// jsdom では vscode-context-menu を描画できないため、項目を一覧にして描く
+vi.mock("@vscode-elements/react-elements", () => ({
+  VscodeContextMenu: ({
+    data,
+  }: {
+    data: Array<{ label: string; keybinding: string; value: string }>;
+  }) => (
+    <ul>
+      {data.map((item) => (
+        <li key={item.value}>{`${item.value}:${item.label}:${item.keybinding}`}</li>
+      ))}
+    </ul>
+  ),
+}));
+
+const props = {
+  isContextMenuOpen: true,
+  menuRef: { current: null },
+  contextMenuProps: { itemIdx: 0, top: 0, left: 0 },
+  onSelect: vi.fn(),
+  onClose: vi.fn(),
+};
+
+const renderedItems = () => screen.getAllByRole("listitem").map((item) => item.textContent);
+
+describe("右クリックメニューの項目", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("行のメニューは日本語で、ショートカットは Ctrl 表記", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    render(<RowContextMenu {...props} />);
+    expect(renderedItems()).toEqual([
+      "deleteRow:行を削除:Ctrl+Shift+D",
+      "insertRowAbove:上に行を挿入:Ctrl+Shift+I",
+      "insertRowBelow:下に行を挿入:Ctrl+Shift+B",
+    ]);
+  });
+
+  it("列のメニューは日本語で、ショートカットは Ctrl 表記", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    render(<HeaderCelContextMenu {...props} />);
+    expect(renderedItems()).toEqual([
+      "deleteHeaderCel:列を削除:Ctrl+Shift+D",
+      "insertHeaderCelLeft:左に列を挿入:Ctrl+Shift+L",
+      "insertHeaderCelRight:右に列を挿入:Ctrl+Shift+R",
+    ]);
+  });
+
+  it("macOS ではショートカットを Cmd 表記にする", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    render(<RowContextMenu {...props} />);
+    expect(renderedItems()[0]).toBe("deleteRow:行を削除:Cmd+Shift+D");
+  });
+});

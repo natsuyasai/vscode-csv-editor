@@ -11,6 +11,11 @@
   flex-shrink: 0;
 }
 
+// ツールバーと表の区切り線
+.divider {
+  margin: 4px 0;
+}
+
 // テーブルラッパー（残りの高さ全部）
 .tableWrapper {
   flex: 1;
@@ -27,7 +32,6 @@
 
 // テーブル
 .table {
-  width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
   display: block;
@@ -77,6 +81,36 @@
   position: absolute;
   top: 0;
   left: 0;
+}
+
+// 固定したセルと一緒に罫線が動くよう、罫線はセルごとに持たせる
+.thead,
+.dataRow {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+// 列の区切り
+.headerRow > th,
+.filterRow > th,
+.dataCell {
+  border-right: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+}
+
+// 行番号列は横スクロールしても左に固定する。
+// 列幅の調整ハンドル(z-index: 10)やオートフィルのハンドルより手前に置く
+.headerRow > th:first-child,
+.filterRow > th:first-child,
+.dataCell:first-child {
+  position: sticky !important; // HeaderCell の style 指定より優先する
+  left: 0;
+  z-index: 11;
+  // 下を通る列が透けないようにする。行の style 指定の背景色より前面に敷くため画像にする
+  // （行番号の選択色は内側の要素が塗る）
+  background-image: linear-gradient(
+    var(--vscode-editor-background),
+    var(--vscode-editor-background)
+  );
 }
 
 // データセル

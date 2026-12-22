@@ -29,9 +29,9 @@ describe("useTableSearch (表示順で検索)", () => {
     const onClose = vi.fn();
     const { result } = renderHook(() => useTableSearch(viewRows, scrollToRow, { onClose }));
     act(() => result.current.handleSearch("match"));
-    expect(scrollToRow).toHaveBeenLastCalledWith(0);
+    expect(scrollToRow).toHaveBeenLastCalledWith(0, 0);
     act(() => result.current.handleNextSearch());
-    expect(scrollToRow).toHaveBeenLastCalledWith(1);
+    expect(scrollToRow).toHaveBeenLastCalledWith(1, 1);
     expect(onClose).not.toHaveBeenCalled();
     act(() => result.current.handleCloseSearch());
     expect(onClose).toHaveBeenLastCalledWith({ rowIdx: 1, colIdx: 1 });

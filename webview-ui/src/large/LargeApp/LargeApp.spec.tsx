@@ -97,6 +97,22 @@ describe("LargeApp", () => {
     expect(requests.every((request) => request.count <= 5000)).toBe(true);
   });
 
+  test("保存の前の確認（large/flush）には、先に送った編集の後で応答する", () => {
+    show({ ...INIT, indexing: false });
+    respondLatestRows();
+    fireEvent.doubleClick(cellOf(1, 1));
+    const editor = screen.getByRole("textbox", { name: "セルの編集" });
+    fireEvent.change(editor, { target: { value: "edited" } });
+    fireEvent.keyDown(editor, { key: "s", ctrlKey: true });
+
+    receive({ type: "large/flush", reqId: 7 });
+
+    const types = sent().map((message) => message.type);
+    expect(sent().at(-1)).toEqual({ type: "large/flushed", reqId: 7 });
+    expect(types.indexOf("large/applyOps")).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf("large/applyOps")).toBeLessThan(types.indexOf("large/flushed"));
+  });
+
   test("届いた行を表示する", () => {
     show();
     const request = getRowsRequests()[0];

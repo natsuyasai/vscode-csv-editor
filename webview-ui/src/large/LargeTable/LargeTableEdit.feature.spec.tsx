@@ -323,8 +323,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     "行番号の右クリックメニューで上に挿入すると、負のハンドルの空行の挿入が送られる",
     ({ Given, When, Then, And }) => {
       Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("2行目の行番号を右クリックしてメニューの「Insert Row Above」を選ぶ", () => {
-        selectFromMenu(2, "Insert Row Above");
+      When("2行目の行番号を右クリックしてメニューの「上に行を挿入」を選ぶ", () => {
+        selectFromMenu(2, "上に行を挿入");
       });
       Then("2行目のハンドルの直前に負のハンドルの空行を1行挿入する操作が送られる", () => {
         expect(sentOps()).toEqual([
@@ -344,11 +344,11 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     "最終行の下に続けて挿入すると、末尾への挿入の後に別の負のハンドルで挿入が送られる",
     ({ Given, When, Then, And }) => {
       Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("3行目の行番号を右クリックしてメニューの「Insert Row Below」を選ぶ", () => {
-        selectFromMenu(3, "Insert Row Below");
+      When("3行目の行番号を右クリックしてメニューの「下に行を挿入」を選ぶ", () => {
+        selectFromMenu(3, "下に行を挿入");
       });
-      And("3行目の行番号を右クリックしてメニューの「Insert Row Below」を選ぶ", () => {
-        selectFromMenu(3, "Insert Row Below");
+      And("3行目の行番号を右クリックしてメニューの「下に行を挿入」を選ぶ", () => {
+        selectFromMenu(3, "下に行を挿入");
       });
       Then(
         "1回目は末尾へ、2回目は1回目の行の直前へ、異なる負のハンドルで挿入する操作が送られる",
@@ -367,8 +367,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     "行番号の右クリックメニューで削除すると、その行のハンドルの削除が送られる",
     ({ Given, When, Then, And }) => {
       Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("2行目の行番号を右クリックしてメニューの「Delete Row」を選ぶ", () => {
-        selectFromMenu(2, "Delete Row");
+      When("2行目の行番号を右クリックしてメニューの「行を削除」を選ぶ", () => {
+        selectFromMenu(2, "行を削除");
       });
       Then("2行目のハンドルの行を削除する操作が送られる", () => {
         expect(sentOps()).toEqual([{ type: "deleteRows", handles: [2] }]);
@@ -487,6 +487,54 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       });
     }
   );
+
+  Scenario(
+    "セル編集中の Ctrl+S は、入力中の値を確定して送り、キーは止めない",
+    ({ Given, When, Then, And }) => {
+      let notPrevented = false;
+      /** window（VSCode がキーを受け取る場所）に届いた時点で送られていた操作の数 */
+      let opsAtWindow: number[] = [];
+      const record = () => {
+        opsAtWindow.push(sentOps().length);
+      };
+      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+      When("2行目の「name」列のセルをダブルクリックして編集欄の内容を「Bobby」にする", () => {
+        fireEvent.doubleClick(cellOf(2, "name"));
+        fireEvent.change(cellEditor(), { target: { value: "Bobby" } });
+      });
+      And("編集欄で Ctrl+S を押す", () => {
+        opsAtWindow = [];
+        window.addEventListener("keydown", record);
+        notPrevented = press(cellEditor(), "s", { ctrlKey: true });
+        window.removeEventListener("keydown", record);
+      });
+      Then("キーは既定の動作を止められずに window まで届く", () => {
+        expect(notPrevented).toBe(true);
+        expect(opsAtWindow).toHaveLength(1);
+      });
+      And("window に届いた時点で2行目を置き換える操作が送られている", () => {
+        expect(opsAtWindow).toEqual([1]);
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Bobby"] }]);
+      });
+      And("編集欄は閉じ、2行目の「name」列のセルが選択されている", () => {
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+        expect(cellOf(2, "name")).toHaveAttribute("aria-selected", "true");
+        expect(cellOf(2, "name")).toHaveFocus();
+      });
+    }
+  );
+
+  Scenario("列名の編集中の Cmd+S も、入力中の列名を確定する", ({ Given, When, Then }) => {
+    Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+    When("「name」列のヘッダーをダブルクリックして「氏名」と入力し Cmd+S を押す", () => {
+      fireEvent.doubleClick(screen.getByRole("columnheader", { name: "name" }));
+      fireEvent.change(headerEditor(), { target: { value: "氏名" } });
+      press(headerEditor(), "s", { metaKey: true });
+    });
+    Then("ヘッダーを「id」「氏名」に置き換える操作が送られる", () => {
+      expect(sentOps()).toEqual([{ type: "setHeader", header: ["id", "氏名"] }]);
+    });
+  });
 
   Scenario("セル編集中の Ctrl+Z も止めず、編集は続く", ({ Given, When, Then, And }) => {
     let reached = 0;

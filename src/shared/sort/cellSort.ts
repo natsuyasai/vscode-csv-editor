@@ -20,7 +20,7 @@ const DIGIT_RUNS = /[0-9]+/g;
 const isDigit = (code: number): boolean => code >= 48 && code <= 57;
 
 /** 前後の空白を除いた値が数値ならその数、そうでなければ null */
-function parseNumber(trimmed: string): number | null {
+export function parseNumber(trimmed: string): number | null {
   if (!NUMBER.test(trimmed)) {
     return null;
   }
