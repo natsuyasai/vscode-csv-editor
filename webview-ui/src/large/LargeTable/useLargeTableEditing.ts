@@ -7,7 +7,8 @@ import type { RowSource } from "../rowSource/RowSource";
 import { HEADER_ROW, moveCell, type CellPosition } from "./cellNavigation";
 import type { CommitMove } from "./LargeCellEditor";
 import { deleteRowOp, insertRowOp, setCellOp, setHeaderOp } from "./largeEditOps";
-import { extendCell, selectionRange } from "./largeSelection";
+import { extendCell } from "./largeSelection";
+import type { LargeSelection } from "./useLargeSelection";
 
 /** 編集中のセル（row が HEADER_ROW ならヘッダー） */
 export interface EditingCell extends CellPosition {
@@ -23,6 +24,8 @@ export interface EditingCell extends CellPosition {
 
 export interface UseLargeTableEditingOptions {
   source: RowSource;
+  /** 選択の状態（useLargeSelection） */
+  cursor: LargeSelection;
   /** false なら編集・挿入・削除をしない（選択の移動はできる） */
   editable: boolean;
   allocateHandle?: () => number;
@@ -51,12 +54,9 @@ export const isTextEntry = (target: EventTarget) =>
   target instanceof HTMLElement && (target.tagName === "TEXTAREA" || target.tagName === "INPUT");
 
 /**
- * 大容量モードの表の選択・編集・行の挿入/削除の状態と操作。
- * 通常モードの useCellSelection / EditableCell は CSV 配列（string[][]）と TanStack に依存するため使わず、
- * 選択と、ハンドルを指定した LargeOp の送信だけを持つ。
- * - 選択は起点（anchor）と選択中のセル（focusedCell）の2点で持つ矩形（largeSelection.ts）。
- *   通常モードと同じく、ドラッグ・Shift+クリック・Shift+矢印キーで選択中のセルだけを動かして範囲を広げ、
- *   それ以外の選択（クリック・矢印キー・Tab・検索のジャンプなど）は起点も同じセルにする。範囲はデータ行だけ
+ * 大容量モードの表の編集・行の挿入/削除の状態と操作、キー操作。
+ * 通常モードの EditableCell は CSV 配列（string[][]）と TanStack に依存するため使わず、
+ * ハンドルを指定した LargeOp の送信だけを持つ。選択の状態は useLargeSelection.ts
  * - 選択・編集中の位置は表示位置。確定時に RowSource からハンドルを引いて LargeOp を作る
  * - 入力中の値はここで持つため、行が表示範囲から外れて編集欄が消えても失われない
  * - Ctrl / Cmd を伴うキーは、行の挿入・削除のショートカット（Ctrl+Shift+I/B/D）以外は処理しない
@@ -64,20 +64,14 @@ export const isTextEntry = (target: EventTarget) =>
  */
 export function useLargeTableEditing({
   source,
+  cursor,
   editable,
   allocateHandle,
 }: UseLargeTableEditingOptions) {
-  const [focusedCell, setFocusedCell] = useState<CellPosition | null>(null);
-  const [anchor, setAnchor] = useState<CellPosition | null>(null);
-  // 範囲を広げるときに、描画を待たずに起点を参照する
-  const anchorRef = useRef<CellPosition | null>(null);
-  /** ドラッグで範囲を選択している途中か（マウスを離すと終わる） */
-  const draggingRef = useRef(false);
+  const { focusedCell, setFocusedCell, focusRequestRef, select } = cursor;
   const [editing, setEditingState] = useState<EditingCell | null>(null);
   // 確定・キャンセルが同じ編集に2回働かないよう（Enter の後のフォーカス喪失など）同期的に参照する
   const editingRef = useRef<EditingCell | null>(null);
-  /** 次の描画で選択中のセルへフォーカスを移すか */
-  const focusRequestRef = useRef(false);
   const [fallbackAllocator] = useState(() => createHandleAllocator());
   const rowMenu = useContextMenu<RowMenuPosition>();
 
@@ -90,58 +84,6 @@ export function useLargeTableEditing({
   const bounds = () => ({ rowCount: source.rowCount, colCount: colCount() });
   const nextHandle = () => (allocateHandle ? allocateHandle() : fallbackAllocator.next());
 
-  /** 起点 from と選択中のセル to の範囲を選択する（to にフォーカスを移す） */
-  const selectRange = useCallback((from: CellPosition, to: CellPosition, focus = true) => {
-    anchorRef.current = from;
-    setAnchor(from);
-    setFocusedCell(to);
-    if (focus) {
-      focusRequestRef.current = true;
-    }
-  }, []);
-
-  /**
-   * cell を選択する。extend なら起点を残して範囲を広げる
-   * （起点・cell のどちらかがヘッダーなら広げず、cell だけを選択する）
-   */
-  const select = useCallback(
-    (cell: CellPosition, focus = true, extend = false) => {
-      const from = anchorRef.current;
-      const canExtend =
-        extend && from !== null && from.row !== HEADER_ROW && cell.row !== HEADER_ROW;
-      selectRange(canExtend ? from : cell, cell, focus);
-    },
-    [selectRange]
-  );
-
-  // ドラッグはどこでマウスを離しても終える
-  useEffect(() => {
-    const stop = () => {
-      draggingRef.current = false;
-    };
-    document.addEventListener("mouseup", stop);
-    return () => document.removeEventListener("mouseup", stop);
-  }, []);
-
-  /** セルの mousedown。Shift を押していれば範囲を広げ、そうでなければそのセルからドラッグで選択を始める */
-  const pressCell = (e: React.MouseEvent, cell: CellPosition) => {
-    if (e.shiftKey) {
-      // ブラウザの文字列の選択を始めない
-      e.preventDefault();
-      select(cell, true, true);
-      return;
-    }
-    select(cell);
-    draggingRef.current = e.button === 0 && cell.row !== HEADER_ROW;
-  };
-
-  /** ドラッグ中にセルへ入ったら、そのセルまで範囲を広げる */
-  const enterCell = (cell: CellPosition) => {
-    if (draggingRef.current) {
-      select(cell, true, true);
-    }
-  };
-
   /** 選択中のセルへフォーカスを移してよければ true を返し、要求を消す */
   const takeFocusRequest = useCallback(() => {
     if (!focusRequestRef.current || editingRef.current) {
@@ -149,7 +91,7 @@ export function useLargeTableEditing({
     }
     focusRequestRef.current = false;
     return true;
-  }, []);
+  }, [focusRequestRef]);
 
   const apply = (ops: LargeOp[], revision?: number) => {
     source.applyOps?.(ops, revision);
@@ -378,15 +320,7 @@ export function useLargeTableEditing({
   };
 
   return {
-    focusedCell,
-    anchor,
-    /** 選択している範囲（データ行だけ。表の大きさには収めていない） */
-    selection: selectionRange(anchor, focusedCell),
     editing,
-    select,
-    selectRange,
-    pressCell,
-    enterCell,
     takeFocusRequest,
     startEditing,
     changeEditingValue,

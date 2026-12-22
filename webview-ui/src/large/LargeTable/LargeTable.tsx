@@ -17,6 +17,7 @@ import { isInRange } from "./largeSelection";
 import styles from "./LargeTable.module.scss";
 import { computeScrollScale, rowDomTop, toDomOffset, toVirtualOffset } from "./scrollScaling";
 import { useLargeClipboard, type LargeTableClipboard } from "./useLargeClipboard";
+import { useLargeSelection } from "./useLargeSelection";
 import { useLargeTableEditing } from "./useLargeTableEditing";
 
 export type { LargeTableClipboard } from "./useLargeClipboard";
@@ -193,14 +194,10 @@ export function LargeTable({
   }, [source, firstIndex, lastIndex]);
 
   const editable = !readOnly && source.applyOps !== undefined;
+  const cursor = useLargeSelection();
+  const { focusedCell, selection, select, selectRange, pressCell, enterCell } = cursor;
   const {
-    focusedCell,
-    selection,
     editing,
-    select,
-    selectRange,
-    pressCell,
-    enterCell,
     takeFocusRequest,
     startEditing,
     changeEditingValue,
@@ -209,7 +206,7 @@ export function LargeTable({
     handleGridKeyDown,
     openRowMenu,
     rowMenu,
-  } = useLargeTableEditing({ source, editable, allocateHandle });
+  } = useLargeTableEditing({ source, cursor, editable, allocateHandle });
   const { handleClipboardKey } = useLargeClipboard({
     source,
     editable,
