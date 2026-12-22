@@ -31,6 +31,7 @@ import { useRowResize } from "@/hooks/useRowResize";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
+import { isOutsideTableNavigation } from "@/utilities/keyboardTarget";
 import { PortalManager } from "../common/PortalManager";
 import { TextInputDialog } from "../common/TextInputDialog";
 import { Header } from "../header/Header";
@@ -897,13 +898,8 @@ export const EditableTable: FC<EditableTableProps> = ({
         return;
       }
 
-      // input, textarea, select要素内では動作しない
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT"
-      ) {
+      // 入力欄・選択系・ダイアログ・検索欄・ツールバーのキー操作では動作しない
+      if (isOutsideTableNavigation(e)) {
         return;
       }
 
@@ -967,7 +963,12 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   return (
     <div className={tableStyles.root}>
-      <div ref={headerWrapperRef} className={tableStyles.headerWrapper}>
+      <div
+        ref={headerWrapperRef}
+        className={tableStyles.headerWrapper}
+        role="toolbar"
+        aria-label="表の操作"
+      >
         <Header
           isIgnoreHeaderRow={isIgnoreHeaderRow}
           onUpdateIgnoreHeaderRow={setIsIgnoreHeaderRow}
