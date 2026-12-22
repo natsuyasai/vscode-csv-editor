@@ -76,26 +76,9 @@ describe("useCellSelection", () => {
     expect(result.current.selectedCells.size).toBe(1);
   });
 
-  it("handleBulkEditで選択セルを一括編集（キャンセル時）", () => {
-    vi.spyOn(window, "prompt").mockReturnValue(null);
-
-    const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
-
-    act(() => {
-      result.current.handleCellMouseDown(0, 0);
-    });
-
-    act(() => {
-      result.current.handleBulkEdit();
-    });
-
-    // キャンセルされたのでsetDataは呼ばれない
-    expect(mockSetData).not.toHaveBeenCalled();
-  });
-
-  it("handleBulkEditで選択セルを一括編集（値入力時）", () => {
-    vi.spyOn(window, "prompt").mockReturnValue("NewValue");
-
+  // 仕様変更: window.prompt はVSCodeのwebviewで使えないため、値を引数で受け取る。
+  // キャンセルはダイアログ側(TextInputDialog / EditableTable.editIntegrity)で検証する
+  it("handleBulkEditで選択セルを一括編集し、選択をクリアする", () => {
     const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
 
     act(() => {
@@ -104,7 +87,7 @@ describe("useCellSelection", () => {
     });
 
     act(() => {
-      result.current.handleBulkEdit();
+      result.current.handleBulkEdit("NewValue");
     });
 
     // setDataが呼ばれる
@@ -386,7 +369,11 @@ describe("useCellSelection 大きな選択範囲", () => {
     });
     const data = Array.from({ length: ROWS }, () => ({ col0: "a" }));
     const { result } = renderHook(() =>
-      useCellSelection(data, () => {}, (cells) => updates.push(cells))
+      useCellSelection(
+        data,
+        () => {},
+        (cells) => updates.push(cells)
+      )
     );
     act(() => result.current.handleCellMouseDown(0, 0));
     act(() => result.current.handleCellMouseEnter(ROWS - 1, COLS - 1));

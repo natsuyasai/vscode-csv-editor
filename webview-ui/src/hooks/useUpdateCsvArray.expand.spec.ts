@@ -63,7 +63,9 @@ describe("useUpdateCsvArray.updateCells 表の範囲外への書き込み", () =
 
   it("広げた列と行は1回の元に戻すで消える", () => {
     const { hook, commits } = setup();
-    act(() => hook.result.current.updateCells([{ rowIdx: 3, colIdx: 3, value: "x" }], { expand: true }));
+    act(() =>
+      hook.result.current.updateCells([{ rowIdx: 3, colIdx: 3, value: "x" }], { expand: true })
+    );
     expect(commits).toHaveLength(1);
 
     act(() => hook.result.current.undo());
@@ -75,7 +77,9 @@ describe("useUpdateCsvArray.updateCells 表の範囲外への書き込み", () =
   it("ヘッダー行を無視している間は、先頭行にも空のセルを足す", () => {
     const { hook } = setup(true);
 
-    act(() => hook.result.current.updateCells([{ rowIdx: 1, colIdx: 2, value: "x" }], { expand: true }));
+    act(() =>
+      hook.result.current.updateCells([{ rowIdx: 1, colIdx: 2, value: "x" }], { expand: true })
+    );
 
     expect(hook.result.current.csv).toEqual([
       ["name", "fruit", ""],

@@ -28,7 +28,10 @@ const setup = (isIgnoreHeaderRow = false) => {
 
 describe("useUpdateCsvArray 変化のない更新", () => {
   it.each([
-    ["updateCell", (h: ReturnType<typeof setup>) => h.hook.result.current.updateCell(0, 1, "apple")],
+    [
+      "updateCell",
+      (h: ReturnType<typeof setup>) => h.hook.result.current.updateCell(0, 1, "apple"),
+    ],
     [
       "updateCells",
       (h: ReturnType<typeof setup>) =>

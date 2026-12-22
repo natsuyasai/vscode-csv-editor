@@ -168,22 +168,17 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     [selectedCells, viewToDataIndex]
   );
 
-  // 選択中のセルに一括で値を設定
-  const handleBulkEdit = useCallback(() => {
-    if (selectedCells.size === 0) {
-      return;
-    }
-
-    const value = window.prompt("選択したセルに設定する値を入力してください:");
-    if (value === null) {
-      return; // キャンセルされた
-    }
-
-    writeCells(toSelectionUpdates(value));
-
-    // 選択をクリア
-    setSelectedCells(new Set());
-  }, [selectedCells, toSelectionUpdates, writeCells]);
+  // 選択中のセルに一括で値を設定し、選択を解除する
+  const handleBulkEdit = useCallback(
+    (value: string) => {
+      if (selectedCells.size === 0) {
+        return;
+      }
+      writeCells(toSelectionUpdates(value));
+      setSelectedCells(new Set());
+    },
+    [selectedCells, toSelectionUpdates, writeCells]
+  );
 
   // 選択中のセルをクリップボードへ書き込む。書き込めた場合は true
   const copySelection = useCallback(async (): Promise<boolean> => {

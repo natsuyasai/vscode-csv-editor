@@ -24,6 +24,7 @@ vi.mock("../header/Header", () => ({
     isEnabledRedo: boolean;
     onCopy?: () => void;
     onPaste?: () => void;
+    onBulkEdit?: () => void;
     onAlignmentChange?: (alignment: CellAlignment) => void;
     selectedCellsCount?: number;
   }) => (
@@ -36,6 +37,7 @@ vi.mock("../header/Header", () => ({
       </button>
       <button onClick={() => props.onCopy?.()}>copy</button>
       <button onClick={() => props.onPaste?.()}>paste</button>
+      <button onClick={() => props.onBulkEdit?.()}>bulk-edit</button>
       <button
         onClick={() => props.onAlignmentChange?.({ vertical: "center", horizontal: "right" })}
       >
@@ -126,6 +128,13 @@ const pressKey = async (key: string, options: KeyboardEventInit = {}) => {
     await Promise.resolve();
   });
   return notPrevented;
+};
+
+/** ダイアログが閉じ、選択を始めた列のセルにフォーカスが戻っていること */
+const expectFocusOnColumn = (column: string) => {
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const td = document.activeElement?.closest("td");
+  expect(td?.getAttribute("data-col-index")).toBe(String(columnIndexOf(column)));
 };
 
 const styleOfColumn = (columnIndex: number) => {
@@ -418,4 +427,45 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       expect(currentTable()).toEqual(toTable(",fruit / 1,apple / 2,banana / 3,cherry"));
     });
   });
+
+  Scenario(
+    "一括編集はダイアログで入力した値を選択中の全セルに入れ、表にフォーカスを戻す",
+    ({ Given, When, Then, And }) => {
+      Given('1行目から2行目の "fruit" のセルを選択している', () => {
+        selectCells(1, 2, "fruit");
+      });
+      When('一括編集を開いて "kiwi" を適用する', () => {
+        fireEvent.click(button("bulk-edit"));
+        fireEvent.change(screen.getByRole("textbox", { name: "設定する値" }), {
+          target: { value: "kiwi" },
+        });
+        fireEvent.click(button("適用"));
+      });
+      Then('表は "name,fruit / 1,kiwi / 2,kiwi / 3,cherry" になる', () => {
+        expect(currentTable()).toEqual(toTable("name,fruit / 1,kiwi / 2,kiwi / 3,cherry"));
+      });
+      And('ダイアログは閉じて "fruit" 列の表のセルにフォーカスがある', () => {
+        expectFocusOnColumn("fruit");
+      });
+    }
+  );
+
+  Scenario(
+    "一括編集をキャンセルすると何も変えずに表へフォーカスを戻す",
+    ({ Given, When, Then, And }) => {
+      Given('1行目から2行目の "fruit" のセルを選択している', () => {
+        selectCells(1, 2, "fruit");
+      });
+      When("一括編集を開いてキャンセルする", () => {
+        fireEvent.click(button("bulk-edit"));
+        fireEvent.click(button("キャンセル"));
+      });
+      Then("表は書き換えられない", () => {
+        expect(recorder.commits).toHaveLength(commitCount);
+      });
+      And('ダイアログは閉じて "fruit" 列の表のセルにフォーカスがある', () => {
+        expectFocusOnColumn("fruit");
+      });
+    }
+  );
 });

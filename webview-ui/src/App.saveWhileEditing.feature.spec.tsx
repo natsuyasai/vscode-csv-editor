@@ -48,7 +48,11 @@ const pressCtrlS = () => {
 
 const expectOpsThenSave = (start: number, row: string[]) => {
   expect(recorder.sent).toEqual([
-    { type: "applyOps", epoch: 1, ops: [{ type: "replaceRows", start, deleteCount: 1, rows: [row] }] },
+    {
+      type: "applyOps",
+      epoch: 1,
+      ops: [{ type: "replaceRows", start, deleteCount: 1, rows: [row] }],
+    },
     { type: "save" },
   ]);
 };

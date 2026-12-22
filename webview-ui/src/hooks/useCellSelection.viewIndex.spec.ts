@@ -93,10 +93,9 @@ describe("useCellSelection (表示位置とデータ位置が異なる場合)", 
   });
 
   it("一括編集は選択した表示位置のデータ位置へ書き込む", () => {
-    vi.spyOn(window, "prompt").mockReturnValue("Z");
     const { result } = renderHook(() => useCellSelection(data, setData, updateCells, toDataIndex));
     selectRange(result, [0, 0], [1, 0]);
-    act(() => result.current.handleBulkEdit());
+    act(() => result.current.handleBulkEdit("Z"));
     expect(updateCells).toHaveBeenCalledWith(
       expect.arrayContaining([
         { rowIdx: 3, colIdx: 0, value: "Z" },
