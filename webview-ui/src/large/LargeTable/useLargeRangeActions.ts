@@ -3,12 +3,19 @@ import { useRef } from "react";
 import { parseTsv, toTsv } from "../../utilities/tsv";
 import type { FetchedRows, RowSource } from "../rowSource/RowSource";
 import type { CellPosition } from "./cellNavigation";
-import { buildClearOps, buildPasteOps, planPaste, sliceRangeRows } from "./largeClipboard";
+import {
+  buildAppendOp,
+  buildClearOps,
+  buildPasteOps,
+  planPaste,
+  sliceRangeRows,
+} from "./largeClipboard";
 import {
   clearLimitMessage,
   copyLimitMessage,
   cutLimitMessage,
   pasteLimitMessage,
+  TRUNCATED_COLUMNS_MESSAGE,
 } from "./largeLimits";
 import { clampRange, rangeCellCount } from "./largeSelection";
 import { isTextEntry } from "./useLargeTableEditing";
@@ -24,6 +31,8 @@ export interface UseLargeRangeActionsOptions {
   selection: LargeRange | null;
   /** 貼り付けた範囲を選択する（from が起点、to が選択中のセル） */
   selectRange: (from: CellPosition, to: CellPosition) => void;
+  /** 貼り付けで追加する行の負のハンドルを採番する */
+  allocateHandle: () => number;
   clipboard?: LargeTableClipboard;
   /** 利用者に知らせるメッセージ（上限を超えたとき・失敗したとき）。null は前のメッセージを消す */
   onNotice?: (message: string | null) => void;
@@ -36,7 +45,8 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
  * クリップボードの形式は通常モードと同じ TSV（utilities/tsv.ts）。
  * - コピー: 選択した範囲を表示順の位置で RowSource.getRange に要求し（拡張機能が読む）、TSV にしてクリップボードへ書く
  * - 切り取り: 対象の行を取り寄せてクリップボードへ書き、書けたら取り寄せた行のセルを空にする
- * - 貼り付け: クリップボードの TSV を選択の左上から貼り付ける。末尾の行・右端の列を超える分は切り詰める
+ * - 貼り付け: クリップボードの TSV を選択の左上から貼り付ける（選択が整数倍なら繰り返す。largeClipboard.ts）。
+ *   末尾の行を超える分は行を追加し、右端の列を超える分は切り詰めて知らせる
  * - 書き換える操作は、対象の行全体を RowSource.fetchRows で（未取得なら拡張機能から）取り寄せ、
  *   まとめて1回の applyOps で送る（Undo の1単位）。ハンドルは取り寄せたときの revision を添える。
  *   取り寄せの途中は、次の書き換えを受け付けない
@@ -48,6 +58,7 @@ export function useLargeRangeActions({
   editable,
   selection,
   selectRange,
+  allocateHandle,
   clipboard,
   onNotice,
 }: UseLargeRangeActionsOptions) {
@@ -166,10 +177,9 @@ export function useLargeRangeActions({
     if (!range || !access) {
       return false;
     }
-    const origin = { row: range.startRow, col: range.startCol };
     runExclusive("貼り付けできませんでした", async () => {
       const text = await clipboardOf().readText();
-      const plan = planPaste(origin, parseTsv(text), bounds());
+      const plan = planPaste(range, parseTsv(text), bounds());
       if (!plan) {
         return;
       }
@@ -179,14 +189,31 @@ export function useLargeRangeActions({
       }
       notify(null);
       const target = await access.fetchRows(plan.startRow, plan.endRow);
-      applyIfAny(access.applyOps, buildPasteOps(target, plan, source.header.length), target);
-      const pastedRows = Math.min(target.rows.length, plan.values.length);
+      const colCount = source.header.length;
+      const values = Array.from({ length: plan.height }, (_, i) => plan.rowValues(i));
+      const existing = plan.endRow - plan.startRow;
+      const ops = buildPasteOps(
+        target,
+        { startCol: plan.startCol, values: values.slice(0, existing) },
+        colCount
+      );
+      // 取り寄せる間に行が減っていたら、追加はしない
+      const appended = target.rows.length === existing ? plan.appendRows : 0;
+      if (appended > 0) {
+        const handles = Array.from({ length: appended }, () => allocateHandle());
+        ops.push(buildAppendOp(values.slice(existing), plan.startCol, handles, colCount));
+      }
+      applyIfAny(access.applyOps, ops, target);
+      const pastedRows = target.rows.length + appended;
       if (pastedRows > 0) {
         // 選択中のセル（フォーカス）は左上に置き、表示位置を動かさない
         selectRange(
           { row: plan.startRow + pastedRows - 1, col: plan.startCol + plan.width - 1 },
-          origin
+          { row: plan.startRow, col: plan.startCol }
         );
+      }
+      if (plan.truncatedColumns) {
+        notify(TRUNCATED_COLUMNS_MESSAGE);
       }
     });
     return true;

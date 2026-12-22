@@ -86,6 +86,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
         for (const op of message.ops) {
           if (op.type === "setRow") {
             data[op.handle - 1] = op.row;
+          } else if (op.type === "insertRows") {
+            data.push(...op.rows);
           }
         }
         return;
@@ -366,27 +368,111 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     });
   });
 
-  Scenario("末尾の行と右端の列を超える分は切り詰めて貼り付ける", ({ Given, When, Then, And }) => {
-    Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
-    And("クリップボードに3行3列の TSV がある", () => {
-      clipboardText = "a\tb\tc\nd\te\tf\ng\th\ti";
-    });
-    When("4行目の「name」列のセルを選択して Ctrl+V を押す", async () => {
-      clickCell(cellOf(4, "name"));
-      await pressCtrl("v");
-    });
-    Then(
-      "4行目と5行目の「name」列と「memo」列だけを置き換える操作が送られ、行は追加されない",
-      () => {
+  Scenario(
+    "末尾の行を超える分は行を追加して貼り付け、右端の列を超える分は切り詰めて知らせる",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+      And("クリップボードに3行3列の TSV がある", () => {
+        clipboardText = "a\tb\tc\nd\te\tf\ng\th\ti";
+      });
+      When("4行目の「name」列のセルを選択して Ctrl+V を押す", async () => {
+        clickCell(cellOf(4, "name"));
+        await pressCtrl("v");
+      });
+      Then("4行目と5行目の置き換えと末尾への1行の追加が、1回の編集として送られる", () => {
         expect(applied()).toHaveLength(1);
         expect(applied()[0].ops).toEqual([
           { type: "setRow", handle: 4, row: ["4", "a", "b"] },
           { type: "setRow", handle: 5, row: ["5", "d", "e"] },
-        ]);
-        expect(source.rowCount).toBe(5);
-      }
-    );
+          { type: "insertRows", beforeHandle: null, handles: [-1], rows: [["", "g", "h"]] },
+        ] satisfies LargeOp[]);
+      });
+      And("6行になり、追加した行まで選択される", () => {
+        expect(source.rowCount).toBe(6);
+        expect(selectedCells()).toEqual(cellsOf([4, 5, 6], ["name", "memo"]));
+      });
+      And("右端の列を超える分を貼り付けていないことが知らされる", () => {
+        expect(notices.at(-1)).toMatch(/右端の列を超える分は貼り付けていません/);
+      });
+    }
+  );
+
+  Scenario(
+    "値1つを範囲に貼り付けると、選択したすべてのセルに入る",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+      And("クリップボードに値が1つある", () => {
+        clipboardText = "z";
+      });
+      When(
+        "2行目の「name」列のセルから3行目の「memo」列のセルまでを選択して Ctrl+V を押す",
+        async () => {
+          selectCells([2, "name"], [3, "memo"]);
+          await pressCtrl("v");
+        }
+      );
+      Then("2行目と3行目の「name」列と「memo」列をその値にする操作が送られる", () => {
+        expect(applied()).toHaveLength(1);
+        expect(applied()[0].ops).toEqual([
+          { type: "setRow", handle: 2, row: ["2", "z", "z"] },
+          { type: "setRow", handle: 3, row: ["3", "z", "z"] },
+        ] satisfies LargeOp[]);
+      });
+      And("2行目から3行目の「name」列から「memo」列までのセルが選択される", () => {
+        expect(selectedCells()).toEqual(cellsOf([2, 3], ["name", "memo"]));
+      });
+    }
+  );
+
+  Scenario("選択が貼り付ける行数の整数倍なら繰り返して貼り付ける", ({ Given, When, Then, And }) => {
+    Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+    And("クリップボードに2行1列の TSV がある", () => {
+      clipboardText = "x\ny";
+    });
+    When("1行目から4行目の「name」列を選択して Ctrl+V を押す", async () => {
+      selectCells([1, "name"], [4, "name"]);
+      await pressCtrl("v");
+    });
+    Then("4行の「name」列を交互に置き換える操作が送られる", () => {
+      expect(applied()[0].ops).toEqual(
+        ["x", "y", "x", "y"].map((value, i) => ({
+          type: "setRow",
+          handle: i + 1,
+          row: [String(i + 1), value, `m${String(i + 1)}`],
+        }))
+      );
+    });
   });
+
+  Scenario(
+    "値1つを10万セルを超える範囲に貼り付けようとすると、メッセージが出て何も送られない",
+    ({ Given, When, Then, And }) => {
+      let before = 0;
+      Given("6万行の大容量ファイルを、表示している行だけ取得した状態で表示している", () =>
+        show(rowsOf(60_000))
+      );
+      And("クリップボードに値が1つある", () => {
+        clipboardText = "z";
+      });
+      When(
+        "1行目の「id」列のセルから末尾の行の「name」列のセルまでを選択して Ctrl+V を押す",
+        async () => {
+          clickCell(cellOf(1, "id"));
+          scrollTo(60_000 * 40);
+          await settle();
+          clickCell(cellOf(60_000, "name"), { shiftKey: true });
+          before = sent.length;
+          await pressCtrl("v");
+        }
+      );
+      Then("10万セルまでしか貼り付けられないことが知らされる", () => {
+        expect(notices.at(-1)).toMatch(/貼り付けできる.*10万セル.*120,000/);
+      });
+      And("行の取り寄せも編集の操作も送られない", () => {
+        expect(sent.slice(before)).toEqual([]);
+      });
+    }
+  );
 
   Scenario(
     "10万セルを超える貼り付けはメッセージが出て何も送られない",

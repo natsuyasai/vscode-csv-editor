@@ -2,7 +2,6 @@ import type { LargeOp } from "@message/largeMessages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useContextMenu } from "../../hooks/useContextMenu";
 import { isImeInputStart } from "../../utilities/ime";
-import { createHandleAllocator } from "../rowSource/handleAllocator";
 import type { RowSource } from "../rowSource/RowSource";
 import { HEADER_ROW, moveCell, type CellPosition } from "./cellNavigation";
 import type { CommitMove } from "./LargeCellEditor";
@@ -28,7 +27,8 @@ export interface UseLargeTableEditingOptions {
   cursor: LargeSelection;
   /** false なら編集・挿入・削除をしない（選択の移動はできる） */
   editable: boolean;
-  allocateHandle?: () => number;
+  /** 挿入する行の負のハンドルを採番する */
+  allocateHandle: () => number;
   /** 選択している範囲をまとめて空にする（useLargeRangeActions）。できなければ false */
   clearSelection: () => boolean;
 }
@@ -75,7 +75,6 @@ export function useLargeTableEditing({
   const [editing, setEditingState] = useState<EditingCell | null>(null);
   // 確定・キャンセルが同じ編集に2回働かないよう（Enter の後のフォーカス喪失など）同期的に参照する
   const editingRef = useRef<EditingCell | null>(null);
-  const [fallbackAllocator] = useState(() => createHandleAllocator());
   const rowMenu = useContextMenu<RowMenuPosition>();
 
   const setEditing = useCallback((next: EditingCell | null) => {
@@ -85,7 +84,6 @@ export function useLargeTableEditing({
 
   const colCount = () => source.header.length;
   const bounds = () => ({ rowCount: source.rowCount, colCount: colCount() });
-  const nextHandle = () => (allocateHandle ? allocateHandle() : fallbackAllocator.next());
 
   /** 選択中のセルへフォーカスを移してよければ true を返し、要求を消す */
   const takeFocusRequest = useCallback(() => {
@@ -223,7 +221,7 @@ export function useLargeTableEditing({
       return;
     }
     const where = action === "insertRowAbove" ? "above" : "below";
-    const op = insertRowOp(source, row, where, nextHandle(), colCount());
+    const op = insertRowOp(source, row, where, allocateHandle(), colCount());
     if (!op) {
       return;
     }

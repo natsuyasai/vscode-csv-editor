@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilterInput } from "../../components/table-header/FilterInput";
 import { RowContextMenu } from "../../components/table-row/RowContextMenu";
 import type { SortState } from "../LargeApp/largeQuery";
+import { createHandleAllocator } from "../rowSource/handleAllocator";
 import type { RowSource } from "../rowSource/RowSource";
 import { useRowSource } from "../rowSource/useRowSource";
 import { HEADER_ROW, revealOffset, type CellPosition } from "./cellNavigation";
@@ -194,6 +195,8 @@ export function LargeTable({
   }, [source, firstIndex, lastIndex]);
 
   const editable = !readOnly && source.applyOps !== undefined;
+  const [fallbackAllocator] = useState(() => createHandleAllocator());
+  const nextHandle = () => (allocateHandle ? allocateHandle() : fallbackAllocator.next());
   const cursor = useLargeSelection();
   const { focusedCell, selection, select, selectRange, pressCell, enterCell } = cursor;
   const ranges = useLargeRangeActions({
@@ -201,6 +204,7 @@ export function LargeTable({
     editable,
     selection,
     selectRange,
+    allocateHandle: nextHandle,
     clipboard,
     onNotice,
   });
@@ -218,7 +222,7 @@ export function LargeTable({
     source,
     cursor,
     editable,
-    allocateHandle,
+    allocateHandle: nextHandle,
     clearSelection: ranges.clear,
   });
   const handleKeyDown = (e: React.KeyboardEvent) => {
