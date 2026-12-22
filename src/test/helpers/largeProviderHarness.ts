@@ -1,3 +1,4 @@
+/* global queueMicrotask */
 import * as assert from "assert";
 import { setImmediate as nextTurn } from "timers/promises";
 import * as vscode from "vscode";
@@ -36,6 +37,8 @@ export async function openLargeEditor(
   const disposeHandlers: Array<() => void> = [];
   const posted: LargePosted[] = [];
   let panelDisposed = false;
+  /** `large/flush`（保存の前の確認）への応答。既定は実際の webview と同じく、すぐに応答する */
+  let onFlush = (reqId: number): unknown => messageHandler?.({ type: "large/flushed", reqId });
 
   const webview = {
     html: "",
@@ -44,6 +47,9 @@ export async function openLargeEditor(
     asWebviewUri: (u: vscode.Uri) => u,
     postMessage: (message: LargePosted) => {
       posted.push(message);
+      if (message.type === "large/flush") {
+        queueMicrotask(() => void onFlush(message.reqId as number));
+      }
       return Promise.resolve(true);
     },
     onDidReceiveMessage: (handler: (message: unknown) => unknown) => {
@@ -93,6 +99,10 @@ export async function openLargeEditor(
     posted,
     webview,
     send,
+    /** 保存の前の確認への応答を差し替える */
+    respondFlush: (handler: (reqId: number) => unknown) => {
+      onFlush = handler;
+    },
     get panelDisposed() {
       return panelDisposed;
     },

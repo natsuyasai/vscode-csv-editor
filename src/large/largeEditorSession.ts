@@ -1,3 +1,4 @@
+/* global clearTimeout, setTimeout */
 import * as vscode from "vscode";
 
 import { getThemeKind } from "../editor/webviewContent";
@@ -101,6 +102,7 @@ function describeMessage(value: unknown): string {
  *   終わったら（完了・取り消し・失敗のいずれでも）ratio: 1 を送る。検索は先に `large/searchResult` を送る。
  *   失敗と、保存・revert による取り消しは jobId 付きの `large/error` で知らせる（webview の取り消しは知らせない）
  * - `large/cancel` は実行中のジョブ（jobId が一致するもの）を取り消す。パネルを閉じたときも取り消す
+ * - 保存の前（`flush`）は `large/flush` を送り、`large/flushed` が返るまで待つ（上限の時間で諦める）
  * - `large/getRange`（コピー）は表示順の位置の行を文書の並びで読み、列の範囲で切って `large/range` で返す
  *   （行の取得と同じく文書が届いた順に処理する。作成中は確定するまで待ち、末尾を超える行は切り詰める）。
  *   10万セルを超える範囲（型ガードで弾かれる）や読めなかったときは reqId 付きの `large/error` を返す
@@ -129,6 +131,9 @@ export class LargeEditorSession {
    * 前の世代で始めたジョブの進捗・結果・エラーは送らない
    */
   private webviewEpoch = 0;
+  private nextFlushId = 1;
+  /** 応答を待っている保存の前の確認（reqId → 待ちを終える） */
+  private readonly flushes = new Map<number, () => void>();
 
   constructor(
     private readonly document: LargeCsvDocument,
@@ -162,8 +167,39 @@ export class LargeEditorSession {
     );
   }
 
+  /**
+   * webview が送ったメッセージがすべて届くのを待つ（保存の前に呼ぶ）。
+   * webview が応答しない・作り直す前で受け手が無いときは、timeoutMs で諦める
+   */
+  flush(timeoutMs: number): Promise<void> {
+    if (!this.ready || this.disposed) {
+      return Promise.resolve();
+    }
+    const reqId = this.nextFlushId++;
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.flushes.delete(reqId);
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      this.flushes.set(reqId, done);
+      void this.webview
+        .postMessage({ type: "large/flush", reqId } satisfies LargeMessageToWebview)
+        .then((delivered) => {
+          // 非表示で破棄された webview には届かない
+          if (!delivered) {
+            done();
+          }
+        }, done);
+    });
+  }
+
   dispose(): void {
     this.disposed = true;
+    for (const done of [...this.flushes.values()]) {
+      done();
+    }
     this.job?.run.cancel();
     this.job = undefined;
     disposeAll(this.disposables);
@@ -228,6 +264,10 @@ export class LargeEditorSession {
         return;
       case "large/getRange":
         await this.handleGetRange(message.reqId, message.range);
+        return;
+      case "large/flushed":
+        // 先に届いた編集は、受け取った時点で文書の処理待ちに並んでいる
+        this.flushes.get(message.reqId)?.();
         return;
       default:
         logWarning(`大容量モードで未対応のメッセージを無視しました (${message.type})`);
