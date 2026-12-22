@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn, expect } from "storybook/test";
+import { fn, expect, userEvent, waitFor } from "storybook/test";
 import { EditableTable } from "@/components/editable-table/EditableTable";
 
 const meta = {
@@ -84,5 +84,52 @@ export const JapaneseData: Story = {
 export const Empty: Story = {
   args: {
     csvArray: [],
+  },
+};
+
+export const AutoFillSeries: Story = {
+  name: "選択範囲をフィルハンドルで下へ続けると、フィルした範囲が選択される",
+  args: {
+    csvArray: [["date"], ["2024-01-30"], ["2024-01-31"], [""], [""]],
+    setCSVArray: fn(),
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ height: "400px", width: "800px" }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, args }) => {
+    const cellAt = (row: number) =>
+      canvasElement.querySelector<HTMLElement>(
+        `tr[data-view-row-index="${row}"] td[data-col-index="0"] > div[role="button"]`
+      )!;
+    const handle = () => canvasElement.querySelector<HTMLElement>('[aria-label="Auto fill handle"]');
+
+    await waitFor(() => expect(cellAt(3)).not.toBeNull());
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: cellAt(0) },
+      { target: cellAt(1) },
+      { keys: "[/MouseLeft]" },
+    ]);
+    await waitFor(() => expect(cellAt(1)).toContainElement(handle()));
+
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: handle()! },
+      { target: cellAt(3) },
+      { keys: "[/MouseLeft]" },
+    ]);
+
+    await expect(args.setCSVArray).toHaveBeenLastCalledWith([
+      ["date"],
+      ["2024-01-30"],
+      ["2024-01-31"],
+      ["2024-02-01"],
+      ["2024-02-02"],
+    ]);
+    // ハンドルはフィルした範囲を含む選択の右下へ移る
+    await waitFor(() => expect(cellAt(3)).toContainElement(handle()));
+    await waitFor(() => expect(canvasElement.textContent).toContain("選択: 4 セル"));
   },
 };

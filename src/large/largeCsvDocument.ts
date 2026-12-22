@@ -302,6 +302,10 @@ const EDIT_LABELS: Record<LargeOp["type"], string> = {
   deleteRows: "行の削除",
 };
 
+/** 追加行は数十万行のこともあるので、引数の数の上限を超える Math.min(...handles) は使わない */
+const lowestHandle = (current: number, handles: readonly number[]) =>
+  handles.reduce((lowest, handle) => Math.min(lowest, handle), current);
+
 /**
  * 大容量モードで開いたファイル。
  * 開くと行インデックスの作成とファイルハンドルのオープンを始める。破棄で作成を中断し、ファイルを閉じる。
@@ -532,7 +536,7 @@ export class LargeCsvDocument implements vscode.CustomDocument {
       }
       for (const op of ops) {
         if (op.type === "insertRows") {
-          this.minHandle = Math.min(this.minHandle, ...op.handles);
+          this.minHandle = lowestHandle(this.minHandle, op.handles);
         }
       }
       this.editEmitter.fire({ label: EDIT_LABELS[ops[0].type], epoch: this.epoch });
@@ -869,7 +873,7 @@ export class LargeCsvDocument implements vscode.CustomDocument {
     }
     for (const op of ops) {
       if (op.type === "insertRows") {
-        this.minHandle = Math.min(this.minHandle, ...op.handles);
+        this.minHandle = lowestHandle(this.minHandle, op.handles);
       }
     }
     this.editEmitter.fire({ label, epoch: this.epoch });

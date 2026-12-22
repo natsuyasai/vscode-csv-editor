@@ -1,3 +1,5 @@
+import { parseNumber } from "@shared/sort/cellSort";
+
 /** 選択範囲（表示位置の矩形。端の行・列を含む） */
 export interface SelectionRect {
   startRow: number;
@@ -35,17 +37,8 @@ export function toSelectionRect(selectedCells: ReadonlySet<string>): SelectionRe
   return rect;
 }
 
-/** 整数・小数・指数表記と、3桁区切りのカンマを数値とみなす */
-const NUMBER_PATTERN = /^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-
-export function parseCellNumber(text: string): number | null {
-  const trimmed = text.trim();
-  if (!NUMBER_PATTERN.test(trimmed)) {
-    return null;
-  }
-  const value = Number(trimmed.replaceAll(",", ""));
-  return Number.isFinite(value) ? value : null;
-}
+/** セルの値を数値として読む。数値とみなす規則はソートと同じにする */
+export const parseCellNumber = (text: string): number | null => parseNumber(text.trim());
 
 /** rows は表示中の行（ソート・フィルター後の並び）で、値は "col0" などのキーで持つ */
 export function computeSelectionStats(

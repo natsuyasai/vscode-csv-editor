@@ -31,6 +31,7 @@ import { useRowResize } from "@/hooks/useRowResize";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
+import { toSelectionRange } from "@/utilities/cellRange";
 import { rowIndexWidth } from "@/utilities/rowIndexWidth";
 import { toSelectionRect } from "@/utilities/selectionStats";
 import { PortalManager } from "../common/PortalManager";
@@ -41,6 +42,7 @@ import { EditableCell } from "../table-cell/EditableCell";
 import { RowIndexCell } from "../table-cell/RowIndexCell";
 import { FilterInput } from "../table-header/FilterInput";
 import { HeaderCell } from "../table-header/HeaderCell";
+import { cellSortFn } from "./cellSortFn";
 import tableStyles from "./EditableTable.module.scss";
 import { buildRowData } from "./rowData";
 import {
@@ -51,7 +53,7 @@ import {
 import { editableTableFeatures, type EditableTableFeatures } from "./tableFeatures";
 import { TableNotice } from "./TableNotice";
 import type { EditableTableProps, RowData } from "./types";
-import { v8CompatAutoSortFn } from "./v8CompatSort";
+import { useSelectRange } from "./useSelectRange";
 
 // データの正本は csvArray で、編集は常に updateCells 等のコールバック経由で行うため、
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
@@ -170,18 +172,25 @@ export const EditableTable: FC<EditableTableProps> = ({
     [_handleShiftClick]
   );
 
-  // オートフィル機能
-  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
-    data,
-    _updateCells,
-    viewToDataIndex
-  );
-
   const [showFilters, setShowFilters] = useState(false);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
   const [focusedColumnIndex, setFocusedColumnIndex] = useState<number | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
+
+  // オートフィル機能。選択範囲全体を元にし、フィル後は広げた範囲を選択する
+  const selectionRange = useMemo(
+    () => toSelectionRange(selectedCells, focusedCell),
+    [selectedCells, focusedCell]
+  );
+  const selectRange = useSelectRange(_handleCellMouseDown, handleCellMouseUp, _handleShiftClick);
+  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
+    data,
+    _updateCells,
+    viewToDataIndex,
+    selectionRange,
+    selectRange
+  );
 
   // 列の配置調整機能
   const {
@@ -396,8 +405,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         header: isIgnoreHeaderRow ? "" : header,
         enableResizing: true,
         enableSorting: true,
-        // v8 の既定(sortingFn: "auto")と同じ並びにする（v9 は自動判定の標本が変わったため）
-        sortFn: v8CompatAutoSortFn,
+        sortFn: cellSortFn,
         cell: EditableCell,
         size: getColumnWidth(index),
       });
@@ -454,6 +462,10 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleFillStart,
       handleFillMove,
       handleFillEnd,
+      fillHandleCell: selectionRange && {
+        row: selectionRange.endRow,
+        col: selectionRange.endCol,
+      },
       // 行の高さ取得
       getRowHeight,
       // 行の表示位置取得

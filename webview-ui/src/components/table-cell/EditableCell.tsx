@@ -48,6 +48,9 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   const isSelected = isInSelectedCells || isFocused;
 
+  const fillHandleCell = meta?.fillHandleCell;
+  const showsFillHandle = fillHandleCell?.row === rowIndex && fillHandleCell.col === columnIndex;
+
   useEffect(() => {
     setValue(initialValue);
   }, [initialValue]);
@@ -288,8 +291,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       }
     >
       {value}
-      {/* フィルハンドル（選択中のセルにのみ表示） */}
-      {isSelected && !isEditing && (
+      {/* フィルハンドル（選択範囲の右下のセルにのみ表示） */}
+      {showsFillHandle && (
         <div
           className={styles.fillHandle}
           role="button"

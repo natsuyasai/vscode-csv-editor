@@ -48,6 +48,7 @@ const toIndexingRatio = (ratio: number): number | null => (ratio >= 1 ? null : r
  *   メッセージは表の上に出す
  * - キーボードショートカットは検索の Ctrl+F だけを登録する。特に Ctrl+Z / Ctrl+Y は処理も preventDefault /
  *   stopPropagation もせず、VSCode の Undo/Redo に委ねる（スパイク S1 の決定）。Ctrl+S も VSCode の保存に任せる
+ *   （編集欄は入力中の値を確定してから任せる）。保存の前の `large/flush` には `large/flushed` で応答する
  */
 export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) {
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +116,11 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
         case "large/searchResult":
           controller.handleMessage(message);
           break;
+        case "large/flush":
+          // 受け取った順に送るので、応答より前に送った編集は先に届く。
+          // 編集欄は確定しない（自動保存で入力中の欄が閉じないように。保存のキー操作は編集欄が確定する）
+          post({ type: "large/flushed", reqId: message.reqId });
+          break;
         case "large/invalidate":
           // 拡張機能が持つソート・フィルタの状態（query）が変わったときは、表示と注記を合わせる
           controller.handleMessage(message);
@@ -130,7 +136,7 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
           break;
       }
     },
-    [source, allocator, controller]
+    [source, allocator, controller, post]
   );
 
   const enabled = indexingRatio === null;
