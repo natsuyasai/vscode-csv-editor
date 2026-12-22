@@ -32,9 +32,11 @@ import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
 import { rowIndexWidth } from "@/utilities/rowIndexWidth";
+import { toSelectionRect } from "@/utilities/selectionStats";
 import { PortalManager } from "../common/PortalManager";
 import { TextInputDialog } from "../common/TextInputDialog";
 import { Header } from "../header/Header";
+import { StatusBar } from "../status-bar/StatusBar";
 import { EditableCell } from "../table-cell/EditableCell";
 import { RowIndexCell } from "../table-cell/RowIndexCell";
 import { FilterInput } from "../table-header/FilterInput";
@@ -529,6 +531,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     // rowSizeを設定すると、useEffectでrowHeightが自動的に更新される
     setRowSize(size);
   }
+
+  // ステータス表示の集計対象
+  const selectionRect = useMemo(() => toSelectionRect(selectedCells), [selectedCells]);
 
   // 作成した表は、設定にかかわらず1行目をヘッダーとして扱う
   const handleCreateTable = () => {
@@ -1196,6 +1201,15 @@ export const EditableTable: FC<EditableTableProps> = ({
           />
         </DndProvider>
       </div>
+      {columnCount > 0 && (
+        <StatusBar
+          rows={searchTargetRows}
+          totalRowCount={data.length}
+          columnCount={columnCount}
+          isFiltering={columnFilters.length > 0}
+          selection={selectionRect}
+        />
+      )}
       {isBulkEditOpen && (
         <TextInputDialog
           title={`選択中の${selectedCells.size}セルを一括編集`}
