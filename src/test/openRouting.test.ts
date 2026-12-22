@@ -332,18 +332,22 @@ suite("入口の振り分け（OpenRouter）", () => {
       const original = commandsApi.registerCommand;
       const registered: string[] = [];
       const disposed: string[] = [];
-      let callback: ((...args: unknown[]) => unknown) | undefined;
+      const callbacks = new Map<string, (...args: unknown[]) => unknown>();
       commandsApi.registerCommand = (command, handler) => {
         registered.push(command);
-        callback = handler;
+        callbacks.set(command, handler);
         return new vscode.Disposable(() => disposed.push(command));
       };
       try {
         const { router, opened } = createRouter({ "a.csv": 1 });
         const disposable = registerOpenRouting(router);
-        assert.deepStrictEqual(registered, ["csv-editor.openEditor"]);
+        assert.deepStrictEqual(registered, [
+          "csv-editor.openEditor",
+          "csv-editor.openAsText",
+          "csv-editor.handledByTable",
+        ]);
 
-        await callback?.(fileUri("a.csv"));
+        await callbacks.get("csv-editor.openEditor")?.(fileUri("a.csv"));
         assert.deepStrictEqual(
           opened.map((o) => o.viewType),
           [NORMAL_VIEW_TYPE],
@@ -351,7 +355,7 @@ suite("入口の振り分け（OpenRouter）", () => {
         );
 
         disposable.dispose();
-        assert.deepStrictEqual(disposed, ["csv-editor.openEditor"]);
+        assert.deepStrictEqual([...disposed].sort(), [...registered].sort());
       } finally {
         commandsApi.registerCommand = original;
       }

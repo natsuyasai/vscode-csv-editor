@@ -169,7 +169,8 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
       LARGE_VIEW_TYPE,
       new LargeCsvEditorProvider(context.extensionUri, options),
       {
-        webviewOptions: { enableFindWidget: false, retainContextWhenHidden: false },
+        // タブを切り替えても選択・スクロール位置を失わないようにする（保持する行は表示範囲の分だけ）
+        webviewOptions: { enableFindWidget: false, retainContextWhenHidden: true },
         supportsMultipleEditorsPerDocument: false,
       }
     );
