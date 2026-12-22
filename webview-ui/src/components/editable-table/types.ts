@@ -28,8 +28,8 @@ declare module "@tanstack/react-table" {
   > {
     /* eslint-enable @typescript-eslint/no-unused-vars */
     updateData?: (rowIndex: number, columnId: string, value: string) => void;
-    selectedRowIndex?: number | null;
-    setSelectedRowIndex?: (index: number | null) => void;
+    /** 表示位置の行が選択範囲に含まれるか */
+    isRowInSelection?: (row: number) => boolean;
     /** 表示位置のセルが選択範囲に含まれるか */
     isCellSelected?: (row: number, col: number) => boolean;
     selectedCount?: number;
@@ -79,7 +79,7 @@ export interface DraggableHeaderCellProps {
   onColumnReorder: (sourceIndex: number, targetIndex: number) => void;
   onSort?: (event: unknown) => void;
   onDoubleClick?: () => void;
-  onColumnSelect?: (columnIndex: number) => void;
+  onColumnSelect?: (columnIndex: number, extend: boolean) => void;
   onFocusChange?: (isFocused: boolean) => void;
   isSelected: boolean;
 }
@@ -89,7 +89,8 @@ export interface DraggableHeaderCellProps {
  */
 export interface RowIndexCellProps extends CellContext<EditableTableFeatures, RowData, unknown> {
   isSelected: boolean;
-  onSelect: () => void;
+  /** shiftKey が true なら、選択を始めた行からこの行まで広げる */
+  onSelect: (e?: { shiftKey: boolean }) => void;
   /** true の間は行のドラッグ&ドロップによる並び替えを無効にする（ソート・フィルター適用中） */
   isDragDisabled?: boolean;
   onRowReorder?: (sourceIndex: number, targetIndex: number) => void;

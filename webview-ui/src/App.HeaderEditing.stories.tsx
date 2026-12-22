@@ -50,7 +50,7 @@ export const HeaderEditingFunctionality: Story = {
     await waitReadyForGrid(canvasElement);
 
     // ヘッダーセルをダブルクリックして編集モードに入る
-    const nameHeader = await canvas.findByRole("button", { name: /Name/ });
+    const nameHeader = await canvas.findByRole("button", { name: "Name" });
     await userEvent.dblClick(nameHeader);
 
     // 編集可能なtextarea要素が表示されることを確認
@@ -75,7 +75,7 @@ export const HeaderEditingFunctionality_Backspace: Story = {
     await waitReadyForGrid(canvasElement);
 
     // ヘッダーセルをクリックして選択状態にする
-    const nameHeader = await canvas.findByRole("button", { name: /Name/ });
+    const nameHeader = await canvas.findByRole("button", { name: "Name" });
     await userEvent.click(nameHeader);
 
     // ヘッダーセルが選択された状態でBackspaceキーを押す
@@ -96,33 +96,25 @@ export const HeaderEditingFunctionality_Backspace: Story = {
   },
 };
 
+// 仕様変更: 列見出しのクリックは列全体の選択になり、Delete は列名ではなく列の値を消す
 export const HeaderEditingFunctionality_Delete: Story = {
-  name: "ヘッダーセル編集機能_Delete（内容クリア→編集モード移行なし）",
+  name: "ヘッダーセル編集機能_Delete（列の値を消して列名は残す）",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
     setInitData();
     await waitReadyForGrid(canvasElement);
 
-    // ヘッダーセルのボタンをクリックしてフォーカスを当てる
-    const nameHeaderButton = await canvas.findByRole("button", { name: /Name/ });
+    const nameHeaderButton = await canvas.findByRole("button", { name: "Name" });
     await userEvent.click(nameHeaderButton);
-
-    // ヘッダーセルが選択された状態でDeleteキーを押す
     await userEvent.keyboard("{Delete}");
 
-    // 少し待機してDOM更新を待つ
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    // 内容がクリアされるが、編集モードには移行しない
-    // 編集用のtextarea要素が作成されていないことを確認
-    const textarea = canvas.queryByRole("textbox");
-    await expect(textarea).not.toBeInTheDocument();
-
-    // ヘッダーセルの内容が空になっていることを確認
-    // "Name"というテキストを含むヘッダーが存在しないことを確認
-    const nameHeaderAfterDelete = canvas.queryByRole("button", { name: /Name/ });
-    await expect(nameHeaderAfterDelete).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(canvas.queryByRole("button", { name: "Alice" })).not.toBeInTheDocument()
+    );
+    // 編集モードには移行せず、列名は残る
+    await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Name" })).toBeInTheDocument();
   },
 };
 
@@ -133,7 +125,7 @@ async function insertHeaderTextTest(canvasElement: HTMLElement, key: string) {
   await waitReadyForGrid(canvasElement);
 
   // ヘッダーセルをクリックして選択状態にする
-  const nameHeader = await canvas.findByRole("button", { name: /Name/ });
+  const nameHeader = await canvas.findByRole("button", { name: "Name" });
   await userEvent.click(nameHeader);
 
   // ヘッダーセルが選択された状態で文字を入力する
@@ -169,7 +161,7 @@ export const HeaderEditingFunctionality_F2Key: Story = {
     await waitReadyForGrid(canvasElement);
 
     // ヘッダーセルをクリックして選択状態にする
-    const nameHeader = await canvas.findByRole("button", { name: /Name/ });
+    const nameHeader = await canvas.findByRole("button", { name: "Name" });
     await userEvent.click(nameHeader);
 
     // F2キーで編集モードに入る
@@ -199,7 +191,7 @@ export const HeaderEditingFunctionality_SpecialKeyInput: Story = {
     await waitReadyForGrid(canvasElement);
 
     // ヘッダーセルをクリックして選択状態にする
-    const nameHeader = await canvas.findByRole("button", { name: /Name/ });
+    const nameHeader = await canvas.findByRole("button", { name: "Name" });
     await userEvent.click(nameHeader);
 
     // 以下のキーは編集モードに入らない（特殊動作をする）
@@ -230,7 +222,7 @@ export const HeaderEditingFunctionality_SaveChanges: Story = {
     await waitReadyForGrid(canvasElement);
 
     // ヘッダーセルをダブルクリックして編集モードに入る
-    const nameHeader = await canvas.findByRole("button", { name: /Name/ });
+    const nameHeader = await canvas.findByRole("button", { name: "Name" });
     await userEvent.dblClick(nameHeader);
 
     // 編集可能なtextarea要素が表示されることを確認

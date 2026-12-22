@@ -131,7 +131,42 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
           anchor,
           focus: cell,
           active: anchor,
+          // 列(行)全体の選択は、横(縦)にだけ広げる間は全体の選択のままにする
+          coversAllRows: old?.coversAllRows && cell.row === old.focus.row,
+          coversAllColumns: old?.coversAllColumns && cell.col === old.focus.col,
           request: { focus: true, reveals: "focus" },
+        };
+      }),
+    [updateSelection]
+  );
+
+  // 行全体を選択する。extend なら始点の行からその行まで。アクティブセルは始点の行の先頭
+  const selectRows = useCallback(
+    (row: number, columnCount: number, extend: boolean) =>
+      updateSelection((old) => {
+        const anchor = { row: extend && old ? old.anchor.row : row, col: 0 };
+        return {
+          anchor,
+          focus: { row, col: columnCount - 1 },
+          active: anchor,
+          coversAllColumns: true,
+          request: { focus: true },
+        };
+      }),
+    [updateSelection]
+  );
+
+  // 列全体を選択する。フォーカスは列見出しに残す（F2などで列名を編集できるようにする）
+  const selectColumns = useCallback(
+    (col: number, rowCount: number, extend: boolean) =>
+      updateSelection((old) => {
+        const anchor = { row: 0, col: extend && old ? old.anchor.col : col };
+        return {
+          anchor,
+          focus: { row: Math.max(rowCount - 1, 0), col },
+          active: anchor,
+          coversAllRows: true,
+          request: { focus: false },
         };
       }),
     [updateSelection]
@@ -154,6 +189,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
         focus: { row: rowCount - 1, col: columnCount - 1 },
         active: old?.active ?? { row: 0, col: 0 },
         coversAllRows: true,
+        coversAllColumns: true,
         request: { focus: true },
       })),
     [updateSelection]
@@ -388,6 +424,8 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     extendTo,
     moveActive,
     selectAll,
+    selectRows,
+    selectColumns,
     collapseToActive,
     activateCell,
     selectionRange,

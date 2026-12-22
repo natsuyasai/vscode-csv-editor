@@ -72,7 +72,7 @@ const Harness = ({ initial }: { initial: string[][] }) => {
 const columnIndexOf = (name: string) => {
   const headers = Array.from(document.querySelectorAll("thead tr:first-child th"));
   // ソート中は見出しに矢印が付くため取り除いて比べる。先頭は行番号列
-  return headers.findIndex((th) => th.textContent?.replace(/🔼|🔽/u, "").trim() === name) - 1;
+  return headers.findIndex((th) => th.textContent?.replace(/↕|🔼|🔽/u, "").trim() === name) - 1;
 };
 /** 表示位置(1始まり)の行のセル */
 const cell = (rowNumber: number, columnIndex: number) => {
@@ -414,7 +414,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("ヘッダーでのDeleteは選択中のセルを消さない", ({ Given, When, Then }) => {
+  Scenario("選択していない列のヘッダーでのDeleteは何も消さない", ({ Given, When, Then }) => {
     Given('1行目から2行目の "fruit" のセルを選択している', () => {
       selectCells(1, 2, "fruit");
     });
@@ -423,8 +423,8 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       act(() => (header as HTMLElement).focus());
       await pressKey("Delete");
     });
-    Then('表は ",fruit / 1,apple / 2,banana / 3,cherry" になる', () => {
-      expect(currentTable()).toEqual(toTable(",fruit / 1,apple / 2,banana / 3,cherry"));
+    Then("表は書き換えられない", () => {
+      expect(recorder.commits).toHaveLength(commitCount);
     });
   });
 

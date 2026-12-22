@@ -34,47 +34,23 @@ export const SortingFunctionality: Story = {
     setInitData();
     await waitReadyForGrid(canvasElement);
 
-    // Nameヘッダーのドラッグ可能な要素（role="button"）を取得
     const nameHeader = await canvas.findByRole("columnheader", { name: /Name/ });
-    const draggableButton = nameHeader.querySelector('[role="button"]') as HTMLElement;
+    const draggableButton = nameHeader.querySelector<HTMLElement>('[role="button"]')!;
+    const sortButton = canvas.getByRole("button", { name: "列「Name」をソート" });
 
-    if (!draggableButton) {
-      throw new Error("Draggable button not found in header");
-    }
-
-    // 1回目のクリック: 未選択のセルをクリック → 選択状態になるだけでソートしない
-    draggableButton.focus();
+    // 仕様変更: 列見出しを続けてクリックしても列を選択するだけで、ソートしない
     await userEvent.click(draggableButton);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    // ソートインジケーターが表示されないことを確認（まだソートされていない）
-    await expect(nameHeader.textContent).not.toContain("🔼");
-    await expect(nameHeader.textContent).not.toContain("🔽");
-
-    // 2回目のクリック: 既に選択されているセルをクリック → ダブルクリック判定待ち（500ms）後にソート実行
-    draggableButton.focus();
-    await userEvent.click(draggableButton);
-    await new Promise((resolve) => setTimeout(resolve, 600)); // 500ms + 余裕
-
-    // ソートインジケーター（🔼）が表示されることを確認
-    await expect(nameHeader.textContent).toContain("🔼");
-
-    // 3回目のクリック: 降順ソートに切り替わり
-    draggableButton.focus();
     await userEvent.click(draggableButton);
     await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(sortButton).toHaveTextContent("↕");
 
-    // ソートインジケーター（🔽）が表示されることを確認
-    await expect(nameHeader.textContent).toContain("🔽");
-
-    // 4回目のクリック: ソート解除
-    draggableButton.focus();
-    await userEvent.click(draggableButton);
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    // ソートインジケーターが表示されないことを確認
-    await expect(nameHeader.textContent).not.toContain("🔼");
-    await expect(nameHeader.textContent).not.toContain("🔽");
+    // ソートボタンで 昇順 → 降順 → 解除
+    await userEvent.click(sortButton);
+    await expect(sortButton).toHaveTextContent("🔼");
+    await userEvent.click(sortButton);
+    await expect(sortButton).toHaveTextContent("🔽");
+    await userEvent.click(sortButton);
+    await expect(sortButton).toHaveTextContent("↕");
 
     // データが表示されることを確認（ソート後も表示は継続）
     await expect(canvas.getByRole("gridcell", { name: "Alice" })).toBeInTheDocument();

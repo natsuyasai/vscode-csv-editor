@@ -16,6 +16,8 @@ export interface GridSelection {
   active: SelectionCorner;
   /** 列全体(全行)として選んだ選択。行数が変わっても全行を対象にする */
   coversAllRows?: boolean;
+  /** 行全体(全列)として選んだ選択。列数が変わっても全列を対象にする */
+  coversAllColumns?: boolean;
   /** この選択を作ったときに画面へ反映する内容（反映は1回だけ） */
   request: {
     /** アクティブセルへDOMのフォーカスを移すか */
@@ -84,14 +86,21 @@ export const followSelection = (selection: GridSelection, view: View): GridSelec
   };
 
   const { anchor, focus, active } = selection;
+  // 行全体の選択は、列数が変わっても全列を対象にする
+  const columnOf = (corner: SelectionCorner, other: SelectionCorner) => {
+    if (!selection.coversAllColumns) return corner.col;
+    return corner.col <= other.col ? 0 : columnCount - 1;
+  };
+  const anchorCol = columnOf(anchor, focus);
+  const focusCol = columnOf(focus, anchor);
   let next: GridSelection | null;
   if (selection.coversAllRows) {
     const lastRow = Math.max(rowIds.length - 1, 0);
     const isAnchorAtTop = anchor.row <= focus.row;
     next = {
       ...selection,
-      anchor: cornerAt(isAnchorAtTop ? 0 : lastRow, anchor.col),
-      focus: cornerAt(isAnchorAtTop ? lastRow : 0, focus.col),
+      anchor: cornerAt(isAnchorAtTop ? 0 : lastRow, anchorCol),
+      focus: cornerAt(isAnchorAtTop ? lastRow : 0, focusCol),
       active: cornerAt(locate(active) ?? clamp(active.row, rowIds.length), active.col),
     };
   } else {
@@ -110,8 +119,8 @@ export const followSelection = (selection: GridSelection, view: View): GridSelec
 
     next = {
       ...selection,
-      anchor: cornerAt(anchorRow, anchor.col),
-      focus: cornerAt(focusRow, focus.col),
+      anchor: cornerAt(anchorRow, anchorCol),
+      focus: cornerAt(focusRow, focusCol),
       active: cornerAt(activeRow, active.col),
     };
   }

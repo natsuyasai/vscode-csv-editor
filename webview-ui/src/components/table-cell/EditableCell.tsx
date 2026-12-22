@@ -142,9 +142,6 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (columnIndex >= 0) {
-        // 行選択を解除
-        props.table.options.meta?.setSelectedRowIndex?.(null);
-
         // Shiftキーが押されている場合は範囲選択
         if (e.shiftKey) {
           // アクティブセル(始点)からフォーカスを移さない

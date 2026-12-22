@@ -147,6 +147,8 @@ export const EditableTable: FC<EditableTableProps> = ({
     extendTo,
     moveActive,
     selectAll,
+    selectRows,
+    selectColumns,
     collapseToActive,
     activateCell,
     handleCellMouseDown,
@@ -173,8 +175,10 @@ export const EditableTable: FC<EditableTableProps> = ({
   );
 
   const [showFilters, setShowFilters] = useState(false);
-  const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
-  const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
+  // 行番号・列見出しで選んだ行・列全体の選択
+  const isRowSelection = selection?.coversAllColumns === true;
+  const isColumnSelection = selection?.coversAllRows === true;
+  const selectedColumnIndex = isColumnSelection ? (selectionRange?.startCol ?? null) : null;
   const [focusedColumnIndex, setFocusedColumnIndex] = useState<number | null>(null);
 
   // 列の配置調整機能
@@ -185,7 +189,10 @@ export const EditableTable: FC<EditableTableProps> = ({
     onColumnInserted: onAlignmentColumnInserted,
     onColumnDeleted: onAlignmentColumnDeleted,
     onColumnMoved: onAlignmentColumnMoved,
-  } = useColumnAlignment(selectedColumnIndex);
+  } = useColumnAlignment(
+    selectedColumnIndex,
+    isColumnSelection ? (selectionRange?.endCol ?? null) : null
+  );
 
   // 列・行の挿入/削除/移動に合わせて、インデックスをキーにした設定（列幅・文字寄せ・行の高さ）を付け替える (#86)
   // 範囲外の指定は元の操作が何もしないため、付け替えも行わない
@@ -347,17 +354,10 @@ export const EditableTable: FC<EditableTableProps> = ({
         enableSorting: false,
         cell: (props) => {
           const rowIndex = props.row.index;
-          const isSelected = props.table.options.meta?.selectedRowIndex === rowIndex;
-          const onSelect = () => {
-            // セル選択を解除
-            clearSelection();
-
-            const currentSelected = props.table.options.meta?.selectedRowIndex;
-            if (currentSelected === rowIndex) {
-              props.table.options.meta?.setSelectedRowIndex?.(null);
-            } else {
-              props.table.options.meta?.setSelectedRowIndex?.(rowIndex);
-            }
+          const viewRowIndex = props.table.options.meta?.getViewRowIndex?.(rowIndex) ?? rowIndex;
+          const isSelected = props.table.options.meta?.isRowInSelection?.(viewRowIndex) ?? false;
+          const onSelect = (e?: { shiftKey: boolean }) => {
+            selectRows(viewRowIndex, headerRow.length, e?.shiftKey ?? false);
           };
           const onContextMenu = (e: React.MouseEvent, rowIdx: number) => {
             openRowContextMenu(rowIdx, e.clientY, e.clientX);
@@ -402,7 +402,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleRowReorder,
     isRowReorderDisabled,
     openRowContextMenu,
-    clearSelection,
+    selectRows,
     startResize,
     handleResize,
     endResize,
@@ -428,8 +428,8 @@ export const EditableTable: FC<EditableTableProps> = ({
         const colIndex = parseInt(columnId.replace("col", ""));
         _updateCell(rowIndex, colIndex, value);
       },
-      selectedRowIndex,
-      setSelectedRowIndex,
+      isRowInSelection: (row) =>
+        selectionRange !== null && row >= selectionRange.startRow && row <= selectionRange.endRow,
       isCellSelected,
       selectedCount,
       focusedCell: activeCell,
@@ -557,31 +557,39 @@ export const EditableTable: FC<EditableTableProps> = ({
     setColumnFilters([]);
   }, []);
 
+  /** 行番号で選択した先頭の行のデータ位置 */
+  const getSelectedRowIndex = useCallback(
+    (): number | null =>
+      isRowSelection && selectionRange !== null
+        ? (rowIndexMapperRef.current.toDataIndex(selectionRange.startRow) ?? null)
+        : null,
+    [isRowSelection, selectionRange]
+  );
+
   const handleInsertRow = useCallback(() => {
-    const index = selectedRowIndex !== null ? selectedRowIndex : data.length;
-    _insertRow(index);
-    setSelectedRowIndex(null);
-  }, [selectedRowIndex, data.length, _insertRow]);
+    _insertRow(getSelectedRowIndex() ?? data.length);
+    clearSelection();
+  }, [getSelectedRowIndex, data.length, _insertRow, clearSelection]);
 
   const handleDeleteRow = useCallback(() => {
-    if (selectedRowIndex !== null) {
-      _deleteRow(selectedRowIndex);
-      setSelectedRowIndex(null);
+    const index = getSelectedRowIndex();
+    if (index !== null) {
+      _deleteRow(index);
+      clearSelection();
     }
-  }, [selectedRowIndex, _deleteRow]);
+  }, [getSelectedRowIndex, _deleteRow, clearSelection]);
 
   const handleInsertColumn = useCallback(() => {
-    const index = selectedColumnIndex !== null ? selectedColumnIndex : (csvArray[0]?.length ?? 0);
-    _insertCol(index);
-    setSelectedColumnIndex(null);
-  }, [selectedColumnIndex, csvArray, _insertCol]);
+    _insertCol(selectedColumnIndex ?? columnCount);
+    clearSelection();
+  }, [selectedColumnIndex, columnCount, _insertCol, clearSelection]);
 
   const handleDeleteColumn = useCallback(() => {
     if (selectedColumnIndex !== null) {
       _deleteCol(selectedColumnIndex);
-      setSelectedColumnIndex(null);
+      clearSelection();
     }
-  }, [selectedColumnIndex, _deleteCol]);
+  }, [selectedColumnIndex, _deleteCol, clearSelection]);
 
   const handleCopyWrapper = useCallback(() => {
     void handleCopy();
@@ -591,7 +599,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     void handlePaste();
   }, [handlePaste]);
 
-  // コンテキストメニュー外クリック時にメニューを閉じる、HeaderCell以外クリック時に列選択を解除
+  // コンテキストメニュー外クリック時にメニューを閉じる
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
@@ -612,17 +620,6 @@ export const EditableTable: FC<EditableTableProps> = ({
         }
       }
 
-      // HeaderCell以外をクリックした場合、列選択を解除
-      if (selectedColumnIndex !== null) {
-        // HeaderCell（th要素）またはその子要素をクリックしたかチェック
-        const isHeaderCellClick = target.closest("th") !== null;
-        // ヘッダーツールバー（列操作ボタンを含む）をクリックした場合は解除しない
-        const isHeaderWrapperClick = headerWrapperRef.current?.contains(target) ?? false;
-        if (!isHeaderCellClick && !isHeaderWrapperClick) {
-          setSelectedColumnIndex(null);
-          setFocusedColumnIndex(null);
-        }
-      }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
@@ -632,7 +629,6 @@ export const EditableTable: FC<EditableTableProps> = ({
   }, [
     isRowContextMenuOpen,
     isColumnContextMenuOpen,
-    selectedColumnIndex,
     rowContextMenuRef,
     columnContextMenuRef,
     handleCloseRowContextMenu,
@@ -654,33 +650,29 @@ export const EditableTable: FC<EditableTableProps> = ({
   // 行: 行番号で選択した行 > フォーカス中セルの行(表示位置→データ位置に変換)
   // 列: 列ヘッダーで選択した列 > フォーカス中セルの列
   const resolveTargetRowIndex = useCallback((): number | null => {
-    if (selectedRowIndex !== null) {
-      return selectedRowIndex;
+    const selected = getSelectedRowIndex();
+    if (selected !== null) {
+      return selected;
     }
     if (activeCell !== null) {
       return rowIndexMapperRef.current.toDataIndex(activeCell.row) ?? null;
     }
     return null;
-  }, [selectedRowIndex, activeCell]);
+  }, [getSelectedRowIndex, activeCell]);
 
-  const resolveTargetColumnIndex = useCallback((): number | null => {
-    if (selectedColumnIndex !== null) {
-      return selectedColumnIndex;
-    }
-    return activeCell?.col ?? null;
-  }, [selectedColumnIndex, activeCell]);
+  const resolveTargetColumnIndex = useCallback(
+    (): number | null => selectedColumnIndex ?? activeCell?.col ?? null,
+    [selectedColumnIndex, activeCell]
+  );
 
   const resetTargetSelection = useCallback(() => {
-    setSelectedRowIndex(null);
-    setSelectedColumnIndex(null);
     setFocusedColumnIndex(null);
     clearSelection();
   }, [clearSelection]);
 
   const handleShortcutDelete = useCallback(() => {
-    // 行番号で行を選択している場合は行、列ヘッダーで列を選択している場合は列、
-    // どちらも無ければフォーカス中セルの行を削除する
-    if (selectedRowIndex === null && selectedColumnIndex !== null) {
+    // 列見出しで列を選択している場合は列、それ以外は選択している行を削除する
+    if (isColumnSelection && !isRowSelection && selectedColumnIndex !== null) {
       _deleteCol(selectedColumnIndex);
       resetTargetSelection();
       return;
@@ -691,7 +683,8 @@ export const EditableTable: FC<EditableTableProps> = ({
       resetTargetSelection();
     }
   }, [
-    selectedRowIndex,
+    isColumnSelection,
+    isRowSelection,
     selectedColumnIndex,
     _deleteCol,
     _deleteRow,
@@ -721,11 +714,22 @@ export const EditableTable: FC<EditableTableProps> = ({
     [resolveTargetColumnIndex, _insertCol, resetTargetSelection]
   );
 
-  // 列見出しやダイアログにフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
-  const canClearSelectedCells = useCallback(
-    () => !document.activeElement?.closest('th, [role="dialog"]'),
-    []
-  );
+  // ダイアログや、選択していない列の見出しにフォーカスがある間は、
+  // Delete・切り取りで選択中のセルを消さない
+  const canClearSelectedCells = useCallback(() => {
+    const active = document.activeElement;
+    const header = active?.closest("th");
+    if (header) {
+      const col = Number(header.dataset.colIndex);
+      return (
+        isColumnSelection &&
+        selectionRange !== null &&
+        col >= selectionRange.startCol &&
+        col <= selectionRange.endCol
+      );
+    }
+    return !active?.closest('[role="dialog"]');
+  }, [isColumnSelection, selectionRange]);
 
   const tableShortcuts = useMemo<KeyboardShortcut[]>(
     () => [
@@ -921,6 +925,11 @@ export const EditableTable: FC<EditableTableProps> = ({
     [handleBulkEdit, closeBulkEdit]
   );
 
+  const isColumnInSelection = (col: number) =>
+    selectionRange !== null && col >= selectionRange.startCol && col <= selectionRange.endCol;
+  const selectColumn = (col: number, extend: boolean) =>
+    selectColumns(col, viewRows.length, extend);
+
   return (
     <div className={tableStyles.root}>
       <div
@@ -949,10 +958,10 @@ export const EditableTable: FC<EditableTableProps> = ({
           onAlignmentChange={handleAlignmentChange}
           onInsertRow={handleInsertRow}
           onDeleteRow={handleDeleteRow}
-          isRowSelected={selectedRowIndex !== null}
+          isRowSelected={isRowSelection}
           onInsertColumn={handleInsertColumn}
           onDeleteColumn={handleDeleteColumn}
-          isColumnSelected={selectedColumnIndex !== null}
+          isColumnSelected={isColumnSelection}
           onBulkEdit={openBulkEdit}
           onClearSelection={clearSelection}
           onCopy={handleCopyWrapper}
@@ -981,7 +990,8 @@ export const EditableTable: FC<EditableTableProps> = ({
                         header={header}
                         headerIndex={headerIndex}
                         rowIdxKey={ROW_IDX_KEY}
-                        selectedColumnIndex={selectedColumnIndex}
+                        isSelected={isColumnSelection && isColumnInSelection(headerIndex - 1)}
+                        isInSelection={isColumnInSelection(headerIndex - 1)}
                         focusedColumnIndex={focusedColumnIndex}
                         editingHeaderIndex={editingHeaderIndex}
                         editingHeaderValue={editingHeaderValue}
@@ -990,7 +1000,7 @@ export const EditableTable: FC<EditableTableProps> = ({
                         finishEditing={finishEditing}
                         cancelEditing={cancelEditing}
                         changeEditingValue={changeEditingValue}
-                        setSelectedColumnIndex={setSelectedColumnIndex}
+                        selectColumn={selectColumn}
                         setFocusedColumnIndex={setFocusedColumnIndex}
                         openColumnContextMenu={openColumnContextMenu}
                         handleColumnReorder={handleColumnReorder}
@@ -1031,7 +1041,10 @@ export const EditableTable: FC<EditableTableProps> = ({
                 {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                   const row = table.getRowModel().rows[virtualRow.index];
                   if (!row) return null;
-                  const isRowSelected = selectedRowIndex === row.index;
+                  const isRowHighlighted =
+                    selectionRange !== null &&
+                    virtualRow.index >= selectionRange.startRow &&
+                    virtualRow.index <= selectionRange.endRow;
                   const rowHeightValue = getRowHeight(row.index);
                   return (
                     <tr
@@ -1065,6 +1078,7 @@ export const EditableTable: FC<EditableTableProps> = ({
                             aria-selected={
                               colIndex >= 0 ? isCellSelected(virtualRow.index, colIndex) : undefined
                             }
+                            data-selected={isRowIndexCell ? isRowHighlighted : undefined}
                             className={tableStyles.dataCell}
                             onContextMenu={handleCellContextMenu}
                             style={{
@@ -1073,9 +1087,10 @@ export const EditableTable: FC<EditableTableProps> = ({
                               maxWidth: `${cell.column.getSize()}px`,
                               textAlign: alignment?.horizontal || "left",
                               verticalAlign: alignment?.vertical || "center",
-                              backgroundColor: isRowSelected
-                                ? "var(--vscode-list-activeSelectionBackground)"
-                                : "transparent",
+                              backgroundColor:
+                                isRowSelection && isRowHighlighted
+                                  ? "var(--vscode-list-activeSelectionBackground)"
+                                  : "transparent",
                             }}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}

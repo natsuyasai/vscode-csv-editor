@@ -32,7 +32,7 @@ const renderTable = (csv: string[][]) =>
 
 const headerButtonOf = (name: string) => {
   const th = Array.from(document.querySelectorAll<HTMLElement>("thead tr:first-child th")).find(
-    (h) => (h.textContent ?? "").replace(/ [🔼🔽]/u, "").trim() === name
+    (h) => (h.textContent ?? "").replace(/[↕🔼🔽]/u, "").trim() === name
   );
   if (!th) throw new Error(`header ${name} not found`);
   return th.querySelector<HTMLElement>("[tabindex]")!;

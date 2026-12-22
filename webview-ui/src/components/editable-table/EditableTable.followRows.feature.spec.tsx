@@ -65,16 +65,8 @@ const selectCell = (position: string, shiftKey = false) => {
   if (fireEvent.mouseDown(target, { shiftKey })) act(() => target.focus());
   fireEvent.mouseUp(target);
 };
-const sortButtonClick = (times: number) => {
-  const th = Array.from(document.querySelectorAll("thead th")).find((e) =>
-    e.textContent?.includes("num")
-  )!;
-  const header = th.querySelector('[role="button"]')!;
-  act(() => (header as HTMLElement).focus());
-  fireEvent.click(header);
-  for (let i = 0; i < times; i++) {
-    fireEvent.keyDown(header, { key: "Enter" });
-  }
+const sortNum = () => {
+  fireEvent.click(screen.getByRole("button", { name: "列「num」をソート" }));
 };
 const pasteInto = async (text: string) => {
   recorder.clipboard = text;
@@ -99,7 +91,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   Background(({ Given }) => {
     Given('"name,num / a,1 / b,2 / c,3" の表を "num" 列で昇順にソートしている', () => {
       render(<Harness />);
-      sortButtonClick(1);
+      sortNum();
     });
   });
 
@@ -145,7 +137,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
 
   Scenario("ソートを切り替えても選択は同じ行に残る", ({ Given, When, Then, And }) => {
     Given('"1,1" のセルを選んでいる', () => selectCell("1,1"));
-    When('"num" 列を降順にする', () => sortButtonClick(1));
+    When('"num" 列を降順にする', () => sortNum());
     Then('選択しているセルの行の name は "a" だけである', () => {
       expect(selectedNames()).toEqual(["a"]);
     });

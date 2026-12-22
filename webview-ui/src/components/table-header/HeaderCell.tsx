@@ -7,11 +7,16 @@ import { RowData } from "../editable-table/types";
 import { DraggableHeaderCell } from "./DraggableHeaderCell";
 import styles from "./HeaderCell.module.scss";
 
+const SORT_INDICATORS = { asc: "🔼", desc: "🔽" } as const;
+
 interface HeaderCellProps {
   header: TanStackHeader<EditableTableFeatures, RowData, unknown>;
   headerIndex: number;
   rowIdxKey: string;
-  selectedColumnIndex: number | null;
+  /** 列全体が選択されているか */
+  isSelected: boolean;
+  /** 選択範囲にこの列が含まれるか（列見出しを強調する） */
+  isInSelection: boolean;
   focusedColumnIndex: number | null;
   editingHeaderIndex: number | null;
   editingHeaderValue: string;
@@ -20,7 +25,7 @@ interface HeaderCellProps {
   finishEditing: () => void;
   cancelEditing: () => void;
   changeEditingValue: (value: string) => void;
-  setSelectedColumnIndex: (index: number | null) => void;
+  selectColumn: (columnIndex: number, extend: boolean) => void;
   setFocusedColumnIndex: (index: number | null) => void;
   openColumnContextMenu: (columnIndex: number, top: number, left: number) => void;
   handleColumnReorder: (sourceIndex: number, targetIndex: number) => void;
@@ -35,7 +40,7 @@ interface HeaderCellProps {
  * テーブルのヘッダーセルを表示し、以下の機能を提供します：
  * - 編集モード（ダブルクリック、F2キー、文字入力）
  * - キーボードショートカット（Delete、Backspace）
- * - ソート機能
+ * - ソートボタン（昇順→降順→解除）
  * - 列の並び替え
  * - コンテキストメニュー
  * - 列幅のリサイズ
@@ -44,7 +49,8 @@ export const HeaderCell: FC<HeaderCellProps> = ({
   header,
   headerIndex,
   rowIdxKey,
-  selectedColumnIndex,
+  isSelected,
+  isInSelection,
   focusedColumnIndex,
   editingHeaderIndex,
   editingHeaderValue,
@@ -53,7 +59,7 @@ export const HeaderCell: FC<HeaderCellProps> = ({
   finishEditing,
   cancelEditing,
   changeEditingValue,
-  setSelectedColumnIndex,
+  selectColumn,
   setFocusedColumnIndex,
   openColumnContextMenu,
   handleColumnReorder,
@@ -64,7 +70,11 @@ export const HeaderCell: FC<HeaderCellProps> = ({
   const [isResizeHover, setIsResizeHover] = useState(false);
   const resizeStartX = useRef<number>(0);
   const columnIndex = header.column.id === rowIdxKey ? null : headerIndex - 1;
-  const isSelected = columnIndex !== null && selectedColumnIndex === columnIndex;
+  // ヘッダー行を無視している場合は列名が無いため、列番号で呼ぶ
+  const sortLabelName =
+    typeof header.column.columnDef.header === "string" && header.column.columnDef.header !== ""
+      ? header.column.columnDef.header
+      : String(headerIndex);
   const isFocused = columnIndex !== null && focusedColumnIndex === columnIndex;
   const isEditing = columnIndex !== null && editingHeaderIndex === columnIndex;
 
@@ -79,10 +89,8 @@ export const HeaderCell: FC<HeaderCellProps> = ({
     }
 
     // 編集モードでない場合の処理
-    if (e.key === "Delete") {
-      // ヘッダーの値を削除
-      updateCol(columnIndex, "");
-    } else if (e.key === "Backspace") {
+    // Delete は列名ではなく選択中のセルを消すため、表のショートカットに任せる
+    if (e.key === "Backspace") {
       // ヘッダーの値を削除して編集モードに移行
       updateCol(columnIndex, "");
       startEditing(columnIndex, "");
@@ -99,7 +107,15 @@ export const HeaderCell: FC<HeaderCellProps> = ({
         headerValue = String(renderedHeader);
       }
       startEditing(columnIndex, headerValue);
-    } else if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && e.key.length === 1) {
+    } else if (
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.repeat &&
+      e.key.length === 1 &&
+      // Space は列の選択に使う
+      e.key !== " "
+    ) {
       // 通常の文字入力で編集モードに移行
       e.preventDefault();
       startEditing(columnIndex, e.key);
@@ -194,6 +210,8 @@ export const HeaderCell: FC<HeaderCellProps> = ({
       key={header.id}
       tabIndex={-1}
       className={styles.headerCell}
+      data-col-index={columnIndex ?? undefined}
+      data-selected={isInSelection}
       onKeyDown={handleHeaderKeyDown}
       onContextMenu={handleHeaderContextMenu}
       style={{
@@ -204,7 +222,9 @@ export const HeaderCell: FC<HeaderCellProps> = ({
           ? "var(--vscode-list-hoverBackground)"
           : isSelected
             ? "var(--vscode-list-activeSelectionBackground)"
-            : "var(--vscode-editor-background)",
+            : isInSelection
+              ? "var(--vscode-list-inactiveSelectionBackground)"
+              : "var(--vscode-editor-background)",
         color: isSelected ? "var(--vscode-list-activeSelectionForeground)" : "inherit",
         cursor: header.column.getCanSort() ? "pointer" : "default",
         outline: isFocused ? "2px solid var(--vscode-focusBorder)" : "none",
@@ -229,25 +249,37 @@ export const HeaderCell: FC<HeaderCellProps> = ({
           />
         ) : (
           <>
-            <DraggableHeaderCell
-              columnIndex={columnIndex}
-              isSelected={isSelected}
-              onColumnReorder={handleColumnReorder}
-              onColumnSelect={setSelectedColumnIndex}
-              onFocusChange={handleHeaderFocusChange}
-              onDoubleClick={handleHeaderDoubleClick}
-              onSort={
-                header.column.getCanSort() ? header.column.getToggleSortingHandler() : undefined
-              }
-            >
-              <div className={styles.headerContent}>
-                {flexRender(header.column.columnDef.header, header.getContext())}
-                {{
-                  asc: " 🔼",
-                  desc: " 🔽",
-                }[header.column.getIsSorted() as string] ?? null}
-              </div>
-            </DraggableHeaderCell>
+            <div className={styles.headerInner}>
+              <DraggableHeaderCell
+                columnIndex={columnIndex}
+                isSelected={isSelected}
+                onColumnReorder={handleColumnReorder}
+                onColumnSelect={selectColumn}
+                onFocusChange={handleHeaderFocusChange}
+                onDoubleClick={handleHeaderDoubleClick}
+                onSort={
+                  header.column.getCanSort() ? header.column.getToggleSortingHandler() : undefined
+                }
+              >
+                <div className={styles.headerContent}>
+                  {flexRender(header.column.columnDef.header, header.getContext())}
+                </div>
+              </DraggableHeaderCell>
+              {/* 列の選択やドラッグの操作と混ざらないよう、ドラッグする要素の外に置く */}
+              {header.column.getCanSort() && (
+                <button
+                  type="button"
+                  className={styles.sortButton}
+                  aria-label={`列「${sortLabelName}」をソート`}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  // 列名の編集などの、見出しのキー操作にしない
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onClick={header.column.getToggleSortingHandler()}
+                >
+                  {SORT_INDICATORS[header.column.getIsSorted() as "asc" | "desc"] ?? "↕"}
+                </button>
+              )}
+            </div>
             <button
               type="button"
               className={`${styles.headerResizeHandle} ${isResizeHover ? styles.headerResizeHandleHover : ""}`}

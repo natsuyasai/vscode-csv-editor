@@ -84,6 +84,14 @@ describe("followSelection（並びが変わった後の選択）", () => {
     expect([result?.focus.row, result?.anchor.row]).toEqual([1, 0]);
   });
 
+  it("全列を対象にした選択は、列数が変わっても全列を対象にする", () => {
+    const all = { ...select(before, [1, 0], [1, 2]), coversAllColumns: true };
+
+    const result = follow(all, before, before, { columnCount: 5 });
+
+    expect([result?.anchor.col, result?.focus.col]).toEqual([0, 4]);
+  });
+
   it("列が減ったら表の中に丸め、列がなくなれば解除する", () => {
     const selection = select(before, [0, 2], [0, 2]);
 
