@@ -53,6 +53,57 @@ export function moveCell(
   }
 }
 
+export interface NavigateOptions {
+  /** Ctrl（macOS は Cmd）を押しているか */
+  mod: boolean;
+  /** PageUp / PageDown で移る行数（表示している行数） */
+  pageRows: number;
+}
+
+/**
+ * 表の中を大きく移るキーの移動先（それ以外のキーは null）。
+ * - Home / End は行の先頭 / 末尾、PageUp / PageDown は表示行数分（PageUp はデータの先頭行で止まる）
+ * - Ctrl(Cmd)+Home / End は表の先頭 / 末尾、Ctrl(Cmd)+矢印は表の端（全行は読めないため値の有無は調べない）
+ * - データ行が無ければ行はヘッダーのまま
+ */
+export function navigateCell(
+  cell: CellPosition,
+  key: string,
+  { mod, pageRows }: NavigateOptions,
+  { rowCount, colCount }: GridBounds
+): CellPosition | null {
+  const lastRow = rowCount - 1;
+  const lastCol = Math.max(0, colCount - 1);
+  const firstRow = Math.min(0, lastRow);
+  /** ヘッダーにいるときに上（先頭側）へ移るときは、ヘッダーに留まる */
+  const topRow = cell.row === HEADER_ROW ? HEADER_ROW : firstRow;
+  switch (key) {
+    case "Home":
+      return mod ? { row: firstRow, col: 0 } : { row: cell.row, col: 0 };
+    case "End":
+      return mod ? { row: lastRow, col: lastCol } : { row: cell.row, col: lastCol };
+    case "PageUp":
+      return mod
+        ? null
+        : {
+            row: cell.row === HEADER_ROW ? HEADER_ROW : Math.max(0, cell.row - pageRows),
+            col: cell.col,
+          };
+    case "PageDown":
+      return mod ? null : { row: Math.min(lastRow, cell.row + pageRows), col: cell.col };
+    case "ArrowUp":
+      return mod ? { row: topRow, col: cell.col } : null;
+    case "ArrowDown":
+      return mod ? { row: lastRow, col: cell.col } : null;
+    case "ArrowLeft":
+      return mod ? { row: cell.row, col: 0 } : null;
+    case "ArrowRight":
+      return mod ? { row: cell.row, col: lastCol } : null;
+    default:
+      return null;
+  }
+}
+
 /**
  * データ行 row を表示領域に収めるための仮想スクロール位置を返す（収まっていれば null）。
  * 位置は行高×行番号の仮想座標（DOM の位置へは scrollScaling の toDomOffset で変換する）

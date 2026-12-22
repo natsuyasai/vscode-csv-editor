@@ -543,10 +543,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
 
   Scenario("Delete キーは選択した範囲すべてを1回の編集で空にする", ({ Given, When, Then, And }) => {
     Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
-    When("2行目の「name」列のセルから3行目の「memo」列のセルまでを選択して Delete を押す", async () => {
-      selectCells([2, "name"], [3, "memo"]);
-      expect(await pressDelete()).toBe(false);
-    });
+    When(
+      "2行目の「name」列のセルから3行目の「memo」列のセルまでを選択して Delete を押す",
+      async () => {
+        selectCells([2, "name"], [3, "memo"]);
+        expect(await pressDelete()).toBe(false);
+      }
+    );
     Then("2行目と3行目の「name」列と「memo」列を空にする操作が1回の編集として送られる", () => {
       expect(applied()).toHaveLength(1);
       expect(applied()[0].ops).toEqual([
@@ -641,24 +644,27 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     }
   );
 
-  Scenario("クリップボードへの書き込みに失敗した切り取りは何も消さない", ({ Given, When, Then, And }) => {
-    Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
-    And("クリップボードへの書き込みが失敗する", () => {
-      clipboard.writeText = () => Promise.reject(new Error("denied"));
-    });
-    When("2行目の「name」列のセルを選択して Cmd+X を押す", async () => {
-      clickCell(cellOf(2, "name"));
-      press(focused(), "x", { metaKey: true });
-      await settle();
-    });
-    Then("切り取りできなかったことが知らされる", () => {
-      expect(notices.at(-1)).toBe("切り取りできませんでした: denied");
-    });
-    And("編集の操作は送られず、2行目の「name」列は元のまま", () => {
-      expect(applied()).toEqual([]);
-      expect(cellOf(2, "name")).toHaveTextContent("n2");
-    });
-  });
+  Scenario(
+    "クリップボードへの書き込みに失敗した切り取りは何も消さない",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを編集できる状態で表示している", () => show(rowsOf(5)));
+      And("クリップボードへの書き込みが失敗する", () => {
+        clipboard.writeText = () => Promise.reject(new Error("denied"));
+      });
+      When("2行目の「name」列のセルを選択して Cmd+X を押す", async () => {
+        clickCell(cellOf(2, "name"));
+        press(focused(), "x", { metaKey: true });
+        await settle();
+      });
+      Then("切り取りできなかったことが知らされる", () => {
+        expect(notices.at(-1)).toBe("切り取りできませんでした: denied");
+      });
+      And("編集の操作は送られず、2行目の「name」列は元のまま", () => {
+        expect(applied()).toEqual([]);
+        expect(cellOf(2, "name")).toHaveTextContent("n2");
+      });
+    }
+  );
 
   Scenario("インデックス作成中は Delete と Ctrl+X で消せない", ({ Given, When, Then }) => {
     Given("5行の大容量ファイルを読み取り専用で表示している", () => show(rowsOf(5), true));

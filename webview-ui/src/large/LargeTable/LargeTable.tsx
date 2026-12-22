@@ -197,7 +197,7 @@ export function LargeTable({
   const editable = !readOnly && source.applyOps !== undefined;
   const [fallbackAllocator] = useState(() => createHandleAllocator());
   const nextHandle = () => (allocateHandle ? allocateHandle() : fallbackAllocator.next());
-  const cursor = useLargeSelection();
+  const cursor = useLargeSelection({ rowCount, colCount: header.length });
   const { focusedCell, selection, select, selectRange, pressCell, enterCell } = cursor;
   const ranges = useLargeRangeActions({
     source,
@@ -223,6 +223,7 @@ export function LargeTable({
     cursor,
     editable,
     allocateHandle: nextHandle,
+    pageRows: Math.max(1, Math.floor(viewportHeight / LARGE_ROW_HEIGHT)),
     clearSelection: ranges.clear,
   });
   const handleKeyDown = (e: React.KeyboardEvent) => {

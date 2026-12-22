@@ -28,6 +28,12 @@ export function selectionRange(
   };
 }
 
+/** 表全体の範囲。データ行か列が無ければ null */
+export const wholeRange = ({ rowCount, colCount }: GridBounds): LargeRange | null =>
+  rowCount > 0 && colCount > 0
+    ? { startRow: 0, endRow: rowCount, startCol: 0, endCol: colCount }
+    : null;
+
 export const rangeCellCount = (range: LargeRange): number =>
   (range.endRow - range.startRow) * (range.endCol - range.startCol);
 

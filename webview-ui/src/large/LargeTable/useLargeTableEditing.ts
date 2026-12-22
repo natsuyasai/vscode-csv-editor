@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useContextMenu } from "../../hooks/useContextMenu";
 import { isImeInputStart } from "../../utilities/ime";
 import type { RowSource } from "../rowSource/RowSource";
-import { HEADER_ROW, moveCell, type CellPosition } from "./cellNavigation";
+import { HEADER_ROW, moveCell, navigateCell, type CellPosition } from "./cellNavigation";
 import type { CommitMove } from "./LargeCellEditor";
 import { deleteRowOp, insertRowOp, setCellOp, setHeaderOp } from "./largeEditOps";
 import { extendCell, rangeCellCount } from "./largeSelection";
@@ -29,6 +29,8 @@ export interface UseLargeTableEditingOptions {
   editable: boolean;
   /** 挿入する行の負のハンドルを採番する */
   allocateHandle: () => number;
+  /** PageUp / PageDown で移る行数（表示している行数） */
+  pageRows: number;
   /** 選択している範囲をまとめて空にする（useLargeRangeActions）。できなければ false */
   clearSelection: () => boolean;
 }
@@ -69,9 +71,10 @@ export function useLargeTableEditing({
   cursor,
   editable,
   allocateHandle,
+  pageRows,
   clearSelection,
 }: UseLargeTableEditingOptions) {
-  const { focusedCell, setFocusedCell, focusRequestRef, select } = cursor;
+  const { focusedCell, setFocusedCell, focusRequestRef, select, selectAll } = cursor;
   const [editing, setEditingState] = useState<EditingCell | null>(null);
   // 確定・キャンセルが同じ編集に2回働かないよう（Enter の後のフォーカス喪失など）同期的に参照する
   const editingRef = useRef<EditingCell | null>(null);
@@ -238,17 +241,34 @@ export function useLargeTableEditing({
     runRowAction(action, cell.row);
   };
 
+  /** 選択の移動・全選択のキーを処理したら true */
+  const handleNavigationKey = (e: React.KeyboardEvent, cell: CellPosition): boolean => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      selectAll();
+      return true;
+    }
+    const target = navigateCell(cell, e.key, { mod, pageRows }, bounds());
+    if (target) {
+      e.preventDefault();
+      select(target, true, e.shiftKey);
+      return true;
+    }
+    return false;
+  };
+
   /** 表（grid）の keydown。編集欄のキーは編集欄が処理する */
   const handleGridKeyDown = (e: React.KeyboardEvent) => {
     const cell = focusedCell;
     if (editingRef.current || !cell || isTextEntry(e.target)) {
       return;
     }
-    if (e.ctrlKey || e.metaKey) {
-      handleRowShortcut(e, cell);
+    if (e.altKey || handleNavigationKey(e, cell)) {
       return;
     }
-    if (e.altKey) {
+    if (e.ctrlKey || e.metaKey) {
+      handleRowShortcut(e, cell);
       return;
     }
     if (e.shiftKey) {

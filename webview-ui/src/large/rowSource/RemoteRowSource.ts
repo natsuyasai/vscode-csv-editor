@@ -492,7 +492,9 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
     }
     // 大量の行でも引数の数の上限を超えないよう、splice(...rows) ではなく連結する
     runRows = runRows.slice(0, offset).concat(rows, runRows.slice(offset + deleteCount));
-    runHandles = runHandles.slice(0, offset).concat(handles, runHandles.slice(offset + deleteCount));
+    runHandles = runHandles
+      .slice(0, offset)
+      .concat(handles, runHandles.slice(offset + deleteCount));
     for (let i = 0; i < runRows.length; i += this.pageSize) {
       const pageRows = runRows.slice(i, i + this.pageSize);
       if (pageRows.length < this.pageSize && !runReachesEnd) {

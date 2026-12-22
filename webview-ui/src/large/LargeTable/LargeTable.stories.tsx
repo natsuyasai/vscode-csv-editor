@@ -333,6 +333,31 @@ export const KeyboardNavigationMillion: Story = {
   },
 };
 
+export const JumpKeysMillion: Story = {
+  name: "100万行で Ctrl+End・Ctrl+Home・PageDown で移動し Ctrl+A で全体を選択",
+  args: { source: new GeneratedRowSource(HEADER, MILLION), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    await userEvent.click(cellAt(canvasElement, 1, 1));
+
+    await userEvent.keyboard("{Control>}{End}{/Control}");
+    await waitFor(() => expect(cellAt(canvasElement, MILLION, 3)).toHaveFocus());
+    await expect(cellAt(canvasElement, MILLION, 3)).toBeVisible();
+
+    await userEvent.keyboard("{Control>}{Home}{/Control}");
+    await waitFor(() => expect(cellAt(canvasElement, 1, 0)).toHaveFocus());
+
+    // 表示領域（400px）からヘッダーを除いた行数（9行）だけ移る
+    await userEvent.keyboard("{PageDown}");
+    await waitFor(() => expect(cellAt(canvasElement, 10, 0)).toHaveFocus());
+
+    await userEvent.keyboard("{Control>}a{/Control}");
+    await expect(cellAt(canvasElement, 1, 3)).toHaveAttribute("aria-selected", "true");
+    await expect(cellAt(canvasElement, 10, 0)).toHaveFocus();
+  },
+};
+
 /** 書き込んだ内容を持つだけのクリップボード（Story の実行環境ではクリップボードの権限が無いため） */
 class MemoryClipboard implements LargeTableClipboard {
   text = "";
