@@ -31,6 +31,7 @@ import { useRowResize } from "@/hooks/useRowResize";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
+import { rowIndexWidth } from "@/utilities/rowIndexWidth";
 import { PortalManager } from "../common/PortalManager";
 import { TextInputDialog } from "../common/TextInputDialog";
 import { Header } from "../header/Header";
@@ -335,6 +336,8 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // 列定義を生成。データ行の編集では作り直さないよう、ヘッダー行(列構成)だけに依存させる
   const headerRow: readonly string[] | undefined = csvArray[0];
+  // 行番号列の幅は桁数が変わるときだけ変わる
+  const indexColumnWidth = rowIndexWidth(dataRowCount);
   const columns = useMemo((): ColumnDef<EditableTableFeatures, RowData>[] => {
     if (headerRow === undefined || headerRow.length === 0) {
       return [];
@@ -345,7 +348,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         id: ROW_IDX_KEY,
         accessorKey: ROW_IDX_KEY,
         header: "",
-        size: 40,
+        size: indexColumnWidth,
         enableResizing: false,
         enableSorting: false,
         cell: (props) => {
@@ -410,6 +413,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleResize,
     endResize,
     getColumnWidth,
+    indexColumnWidth,
   ]);
 
   // TanStack Tableのインスタンスを作成
@@ -1042,7 +1046,8 @@ export const EditableTable: FC<EditableTableProps> = ({
               `${theme === "light" ? "rdg-light" : "rdg-dark"}`,
             ].join(" ")}
           >
-            <table className={tableStyles.table}>
+            {/* ウィンドウ幅に合わせて列が伸び縮みしないよう、表の幅を列の幅の合計にする */}
+            <table className={tableStyles.table} style={{ width: `${table.getTotalSize()}px` }}>
               <thead className={tableStyles.thead}>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id} className={tableStyles.headerRow}>
