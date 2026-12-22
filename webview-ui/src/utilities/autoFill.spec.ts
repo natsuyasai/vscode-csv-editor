@@ -126,3 +126,8 @@ describe("fillTarget: ドラッグ先から広げる範囲を決める", () => {
     expect(fillTarget(source, 3, 2)).toBeNull();
   });
 });
+
+it("十数万行の範囲を元にしても続きを作れる", () => {
+  const source = Array.from({ length: 200_000 }, (_, i) => String(i + 1));
+  expect(fillValues(source, 2, false)).toEqual(["200001", "200002"]);
+});

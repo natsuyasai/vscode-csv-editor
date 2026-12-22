@@ -98,7 +98,8 @@ function numberSeries(source: readonly string[], backward: boolean): Series | nu
   if (!cells.every((cell) => cell !== null)) {
     return null;
   }
-  const scale = Math.max(...cells.map((cell) => cell.fraction.length));
+  // 大きな範囲で引数の数の上限を超えないよう、Math.max(...配列) は使わない
+  const scale = cells.reduce((max, cell) => Math.max(max, cell.fraction.length), 0);
   const values = cells.map((cell) => {
     const scaled = BigInt(cell.integer + cell.fraction.padEnd(scale, "0"));
     return cell.negative ? -scaled : scaled;
@@ -109,9 +110,9 @@ function numberSeries(source: readonly string[], backward: boolean): Series | nu
   }
   const anchor = backward ? 0 : values.length - 1;
   const { leading, trailing } = cells[anchor];
-  const width = Math.max(
-    0,
-    ...cells.map((cell) => (isPadded(cell.integer) ? cell.integer.length : 0))
+  const width = cells.reduce(
+    (max, cell) => (isPadded(cell.integer) ? Math.max(max, cell.integer.length) : max),
+    0
   );
   const sameScale = cells.every((cell) => cell.fraction.length === scale);
   const plus = cells.every((cell) => cell.plus);
