@@ -24,6 +24,14 @@ describe("useTableSearch - Property-Based Tests", () => {
     { minLength: 1, maxLength: 20 }
   );
 
+  /**
+   * 一致する検索語を作れる表（空白以外のセルが1つ以上ある）。
+   * すべて空の表では検索語の filter を満たせず、生成が終わらない
+   */
+  const searchableDataArb = tableDataArb.filter((data) =>
+    data.some((row) => [row.col0, row.col1, row.col2].some((value) => value.trim() !== ""))
+  );
+
   it("検索結果の数は、検索文字列を含むセルの数と一致する", () => {
     fc.assert(
       fc.property(tableDataArb, fc.string({ minLength: 1, maxLength: 10 }), (data, searchText) => {
@@ -71,7 +79,7 @@ describe("useTableSearch - Property-Based Tests", () => {
   it("次へを繰り返すと、最終的に最初の検索結果に戻る", () => {
     fc.assert(
       fc.property(
-        tableDataArb.chain((data) =>
+        searchableDataArb.chain((data) =>
           fc
             .string({ minLength: 1, maxLength: 5 })
             .filter((searchText) => {
@@ -119,7 +127,7 @@ describe("useTableSearch - Property-Based Tests", () => {
   it("前へを繰り返すと、最終的に最後の検索結果に戻る", () => {
     fc.assert(
       fc.property(
-        tableDataArb.chain((data) =>
+        searchableDataArb.chain((data) =>
           fc
             .string({ minLength: 1, maxLength: 5 })
             .filter((searchText) => {
@@ -167,7 +175,7 @@ describe("useTableSearch - Property-Based Tests", () => {
   it("次へ → 前へを繰り返すと、インデックスが変化しない", () => {
     fc.assert(
       fc.property(
-        tableDataArb.chain((data) =>
+        searchableDataArb.chain((data) =>
           fc
             .string({ minLength: 1, maxLength: 5 })
             .filter((searchText) => {
@@ -269,7 +277,7 @@ describe("useTableSearch - Property-Based Tests", () => {
   it("検索結果がある場合、searchedSelectedItemIdxは常に有効な範囲内", () => {
     fc.assert(
       fc.property(
-        tableDataArb.chain((data) =>
+        searchableDataArb.chain((data) =>
           fc
             .string({ minLength: 1, maxLength: 5 })
             .map((s) => s.trim())
