@@ -186,11 +186,12 @@ describe("EditableTable ソート中の表示位置整合性", () => {
     );
   });
 
-  it("ペーストが表示行数を超える分は無視される", async () => {
+  // 仕様変更: 表示の下端を超える分は無視せず、データの末尾に行を足す
+  it("ペーストが表示行数を超える分はデータの末尾に足される", async () => {
     const { setCSVArray } = setup();
     sortByNum();
     readText.mockResolvedValue("x\ny\nz\nw");
-    // 表示上 c(view1) から貼り付け → view1=c, view2=a のみ書き込み
+    // 表示上 c(view1) から貼り付け → view1=c, view2=a に書き込み、残りは末尾の行になる
     fireEvent.mouseDown(cellOf("c", 0));
     fireEvent.mouseUp(cellOf("c", 0));
     fireEvent.click(screen.getByText("paste"));
@@ -200,14 +201,22 @@ describe("EditableTable ソート中の表示位置整合性", () => {
         ["y", "3"],
         ["b", "1"],
         ["x", "2"],
+        ["z", ""],
+        ["w", ""],
       ])
     );
   });
 
   it("オートフィルは画面上で下方向の行へ適用される", () => {
-    const { setCSVArray } = setup();
+    // 連番の結果が元の値と同じになると表は書き換えられないため、間隔の空いた値を使う
+    const { setCSVArray } = setup([
+      ["name", "num"],
+      ["a", "30"],
+      ["b", "10"],
+      ["c", "20"],
+    ]);
     sortByNum();
-    // view0(b, num=1) の num セルを選択し、フィルハンドルを view2(a) までドラッグ
+    // view0(b, num=10) の num セルを選択し、フィルハンドルを view2(a) までドラッグ
     fireEvent.mouseDown(cellOf("b", 1));
     fireEvent.mouseUp(cellOf("b", 1));
     const handle = within(cellOf("b", 1)).getByLabelText("Auto fill handle");
@@ -217,12 +226,12 @@ describe("EditableTable ソート中の表示位置整合性", () => {
     act(() => {
       fireEvent.mouseUp(document);
     });
-    // 連番: view1(c)=2, view2(a)=3
+    // 連番: view1(c)=11, view2(a)=12
     expect(setCSVArray).toHaveBeenLastCalledWith([
       ["name", "num"],
-      ["a", "3"],
-      ["b", "1"],
-      ["c", "2"],
+      ["a", "12"],
+      ["b", "10"],
+      ["c", "11"],
     ]);
   });
 

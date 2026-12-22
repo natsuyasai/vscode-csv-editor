@@ -219,52 +219,33 @@ describe("useAutoFill - Property-Based Tests", () => {
     );
   });
 
-  it("矩形範囲のフィルでは、開始セルの値がすべてのセルにコピーされる", () => {
+  // 広げる向きは縦か横の一方（移動の大きい方、同じなら縦）。開始セルより右の列は変えない
+  it("斜めにドラッグした場合は移動の大きい方向にだけフィルする", () => {
     fc.assert(
       fc.property(
         fc
-          .array(
-            fc.record({
-              col0: fc.string({ minLength: 1, maxLength: 10 }),
-              col1: fc.string(),
-              col2: fc.string(),
-            }),
-            { minLength: 5, maxLength: 15 }
-          )
+          .array(fc.record({ col0: fc.string(), col1: fc.string(), col2: fc.string() }), {
+            minLength: 5,
+            maxLength: 15,
+          })
           .chain((data) =>
-            fc
-              .integer({ min: 0, max: Math.min(10, data.length - 2) })
-              .chain((startRow) =>
-                fc
-                  .integer({ min: 0, max: 1 })
-                  .chain((startCol) =>
-                    fc
-                      .integer({ min: 1, max: Math.min(3, data.length - startRow - 1) })
-                      .chain((rowFill) =>
-                        fc
-                          .integer({ min: 1, max: Math.min(2, 2 - startCol) })
-                          .map((colFill) => ({ data, startRow, startCol, rowFill, colFill }))
-                      )
-                  )
-              )
+            fc.record({
+              data: fc.constant(data),
+              rowFill: fc.integer({ min: 1, max: 4 }),
+              colFill: fc.integer({ min: 1, max: 2 }),
+            })
           ),
-        ({ data, startRow, startCol, rowFill, colFill }) => {
+        ({ data, rowFill, colFill }) => {
           mockUpdateCells.mockClear(); // 各テストケースの前にモックをクリア
-
-          const validStartRow = startRow;
-          const validEndRow = validStartRow + rowFill;
-          const validEndCol = startCol + colFill;
-
-          const startValue = data[validStartRow][`col${startCol}` as keyof (typeof data)[0]];
 
           const { result } = renderHook(() => useAutoFill(data, mockUpdateCells));
 
           act(() => {
-            result.current.handleFillStart(validStartRow, startCol);
+            result.current.handleFillStart(0, 0);
           });
 
           act(() => {
-            result.current.handleFillMove(validEndRow, validEndCol);
+            result.current.handleFillMove(rowFill, colFill);
           });
 
           act(() => {
@@ -276,10 +257,12 @@ describe("useAutoFill - Property-Based Tests", () => {
             colIdx: number;
             value: string;
           }>;
-          // すべてのセルが同じ値でコピーされている
-          calls.forEach((call) => {
-            expect(call.value).toBe(startValue);
-          });
+          const isVertical = rowFill >= colFill;
+          expect(calls.map((c) => [c.rowIdx, c.colIdx])).toEqual(
+            Array.from({ length: isVertical ? rowFill : colFill }, (_, i) =>
+              isVertical ? [i + 1, 0] : [0, i + 1]
+            )
+          );
         }
       ),
       { numRuns: 50 }
@@ -308,11 +291,14 @@ describe("useAutoFill - Property-Based Tests", () => {
             result.current.handleFillMove(validEndRow, endCol);
           });
 
-          // フィル範囲の計算
-          const minRow = Math.min(validStartRow, validEndRow);
-          const maxRow = Math.max(validStartRow, validEndRow);
-          const minCol = Math.min(startCol, endCol);
-          const maxCol = Math.max(startCol, endCol);
+          // フィル範囲の計算（移動の大きい方向にだけ広げる。同じなら縦）
+          const isVertical = Math.abs(validEndRow - validStartRow) >= Math.abs(endCol - startCol);
+          const lastRow = isVertical ? validEndRow : validStartRow;
+          const lastCol = isVertical ? startCol : endCol;
+          const minRow = Math.min(validStartRow, lastRow);
+          const maxRow = Math.max(validStartRow, lastRow);
+          const minCol = Math.min(startCol, lastCol);
+          const maxCol = Math.max(startCol, lastCol);
 
           // 範囲内のセルはtrue（reduceで検証）
           Array.from({ length: maxRow - minRow + 1 }).reduce((_, __, rowOffset) => {

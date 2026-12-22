@@ -1,5 +1,6 @@
 import { flexRender, Header as TanStackHeader } from "@tanstack/react-table";
 import { FC, useCallback, useRef, useState } from "react";
+import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
 import { RowData } from "../editable-table/types";
@@ -224,6 +225,7 @@ export const HeaderCell: FC<HeaderCellProps> = ({
             onKeyDown={handleHeaderEditKeyDown}
             onBlur={handleHeaderEditBlur}
             className={styles.headerEditTextarea}
+            {...{ [TABLE_EDITOR_ATTRIBUTE]: true }}
           />
         ) : (
           <>

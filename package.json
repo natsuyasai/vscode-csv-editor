@@ -68,6 +68,15 @@
       {
         "command": "csv-editor.openEditor",
         "title": "Open CSV Editor"
+      },
+      {
+        "command": "csv-editor.openAsText",
+        "title": "Open as Text (CSV Editor)",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "title": "CSV Editor: Handled by Table"
       }
     ],
     "menus": {
@@ -76,9 +85,98 @@
           "command": "csv-editor.openEditor",
           "when": "resourceExtname =~ /^\\.[cC][sS][vV]$/ && activeCustomEditorId != csv-editor.openEditor && activeCustomEditorId != csv-editor.largeEditor",
           "group": "navigation"
+        },
+        {
+          "command": "csv-editor.openAsText",
+          "when": "activeCustomEditorId == csv-editor.openEditor",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "csv-editor.openAsText",
+          "when": "activeCustomEditorId == csv-editor.openEditor"
+        },
+        {
+          "command": "csv-editor.handledByTable",
+          "when": "false"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+i",
+        "mac": "cmd+shift+i",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+r",
+        "mac": "cmd+shift+r",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+h",
+        "mac": "cmd+shift+h",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+i",
+        "mac": "cmd+shift+i",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+r",
+        "mac": "cmd+shift+r",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+h",
+        "mac": "cmd+shift+h",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      }
+    ]
   },
   "scripts": {
     "start:webview": "pnpm --filter webview-ui start",

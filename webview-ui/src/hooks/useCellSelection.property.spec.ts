@@ -202,25 +202,18 @@ describe("useCellSelection - Property-Based Tests", () => {
     );
   });
 
-  it("handleBulkEditでキャンセルした場合、データは変更されない", () => {
+  // 仕様変更: キャンセルの判定はダイアログ側に移ったため、選択がない場合の性質にした
+  it("選択がなければ、handleBulkEditはデータを変更しない", () => {
     fc.assert(
-      fc.property(tableDataArb, (data) => {
+      fc.property(tableDataArb, fc.string(), (data, value) => {
         mockData = data;
-        vi.spyOn(window, "prompt").mockReturnValue(null);
-
         const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
-
-        act(() => {
-          result.current.handleCellMouseDown(0, 0);
-        });
-
         const callCountBefore = vi.mocked(mockSetData).mock.calls.length;
 
         act(() => {
-          result.current.handleBulkEdit();
+          result.current.handleBulkEdit(value);
         });
 
-        // setDataが呼ばれていないことを確認
         expect(vi.mocked(mockSetData).mock.calls.length).toBe(callCountBefore);
       }),
       { numRuns: 30 }

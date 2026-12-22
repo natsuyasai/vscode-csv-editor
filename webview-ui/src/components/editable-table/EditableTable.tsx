@@ -31,12 +31,15 @@ import { useRowResize } from "@/hooks/useRowResize";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
+import { toSelectionRange } from "@/utilities/cellRange";
 import { PortalManager } from "../common/PortalManager";
+import { TextInputDialog } from "../common/TextInputDialog";
 import { Header } from "../header/Header";
 import { EditableCell } from "../table-cell/EditableCell";
 import { RowIndexCell } from "../table-cell/RowIndexCell";
 import { FilterInput } from "../table-header/FilterInput";
 import { HeaderCell } from "../table-header/HeaderCell";
+import { cellSortFn } from "./cellSortFn";
 import tableStyles from "./EditableTable.module.scss";
 import { buildRowData } from "./rowData";
 import {
@@ -46,7 +49,7 @@ import {
 } from "./rowIndexMapper";
 import { editableTableFeatures, type EditableTableFeatures } from "./tableFeatures";
 import type { EditableTableProps, RowData } from "./types";
-import { v8CompatAutoSortFn } from "./v8CompatSort";
+import { useSelectRange } from "./useSelectRange";
 
 // データの正本は csvArray で、編集は常に updateCells 等のコールバック経由で行うため、
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
@@ -138,8 +141,11 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleShiftClick: _handleShiftClick,
     handleBulkEdit,
     handleCopy,
+    handleCut,
+    clearSelectedValues,
     handlePaste,
     clearSelection,
+    pruneSelection,
   } = useCellSelection(data, noopSetData, _updateCells, viewToDataIndex);
 
   // セルクリック時にfocusedCellも更新
@@ -160,18 +166,25 @@ export const EditableTable: FC<EditableTableProps> = ({
     [_handleShiftClick]
   );
 
-  // オートフィル機能
-  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
-    data,
-    _updateCells,
-    viewToDataIndex
-  );
-
   const [showFilters, setShowFilters] = useState(false);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
   const [focusedColumnIndex, setFocusedColumnIndex] = useState<number | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
+
+  // オートフィル機能。選択範囲全体を元にし、フィル後は広げた範囲を選択する
+  const selectionRange = useMemo(
+    () => toSelectionRange(selectedCells, focusedCell),
+    [selectedCells, focusedCell]
+  );
+  const selectRange = useSelectRange(_handleCellMouseDown, handleCellMouseUp, _handleShiftClick);
+  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
+    data,
+    _updateCells,
+    viewToDataIndex,
+    selectionRange,
+    selectRange
+  );
 
   // 列の配置調整機能
   const {
@@ -384,8 +397,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         header: isIgnoreHeaderRow ? "" : header,
         enableResizing: true,
         enableSorting: true,
-        // v8 の既定(sortingFn: "auto")と同じ並びにする（v9 は自動判定の標本が変わったため）
-        sortFn: v8CompatAutoSortFn,
+        sortFn: cellSortFn,
         cell: EditableCell,
         size: getColumnWidth(index),
       });
@@ -434,24 +446,17 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleCellMouseEnter,
       handleCellMouseUp,
       handleShiftClick,
-      applyValueToSelectedCells: (value: string) => {
-        // 選択中のセルすべてに値を適用
-        const cellUpdates: Array<{ rowIdx: number; colIdx: number; value: string }> = [];
-        selectedCells.forEach((cellKey) => {
-          const [rowStr, colStr] = cellKey.split("-");
-          const dataRowIdx = viewToDataIndex(parseInt(rowStr));
-          if (dataRowIdx === undefined) return;
-          cellUpdates.push({ rowIdx: dataRowIdx, colIdx: parseInt(colStr), value });
-        });
-        _updateCells(cellUpdates);
-        clearSelection();
-      },
+      applyValueToSelectedCells: handleBulkEdit,
       // オートフィル関連
       isFilling,
       isInFillRange,
       handleFillStart,
       handleFillMove,
       handleFillEnd,
+      fillHandleCell: selectionRange && {
+        row: selectionRange.endRow,
+        col: selectionRange.endCol,
+      },
       // 行の高さ取得
       getRowHeight,
       // 行の表示位置取得
@@ -514,6 +519,11 @@ export const EditableTable: FC<EditableTableProps> = ({
     setFocusedCell(null);
     clearMatches();
   }, [sorting, columnFilters, clearSelection, clearMatches]);
+
+  // 元に戻す等で表が小さくなったら、範囲外になった選択を外す
+  useEffect(() => {
+    pruneSelection(viewRows.length, columnCount);
+  }, [viewRows.length, columnCount, pruneSelection]);
 
   // rowHeightまたは個別の行の高さが変更されたときにvirtualizerを再計算
   useEffect(() => {
@@ -619,7 +629,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCloseColumnContextMenu,
   ]);
 
-  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/V、Escape）
+  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/X/V、Delete、Escape）
   // 入力欄(セル編集・検索・フィルター・ヘッダー編集)では標準のテキスト操作を優先する。
   // 検索(Ctrl/Cmd+F)は入力中でも動作させ、Escapeは検索欄から閉じられるようにする。
   const handleToggleSearch = useCallback(() => {
@@ -700,6 +710,12 @@ export const EditableTable: FC<EditableTableProps> = ({
       }
     },
     [resolveTargetColumnIndex, _insertCol, resetTargetSelection]
+  );
+
+  // 列見出しやダイアログにフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
+  const canClearSelectedCells = useCallback(
+    () => !document.activeElement?.closest('th, [role="dialog"]'),
+    []
   );
 
   const tableShortcuts = useMemo<KeyboardShortcut[]>(
@@ -785,6 +801,23 @@ export const EditableTable: FC<EditableTableProps> = ({
         },
       },
       {
+        key: "x",
+        mod: true,
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        condition: canClearSelectedCells,
+        handler: () => {
+          handleCut().catch(() => {});
+        },
+      },
+      {
+        key: "Delete",
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        condition: canClearSelectedCells,
+        handler: clearSelectedValues,
+      },
+      {
         key: "v",
         mod: true,
         ignoreWhenEditing: true,
@@ -801,6 +834,9 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleToggleSearch,
       handleCloseSearch,
       handleCopy,
+      handleCut,
+      clearSelectedValues,
+      canClearSelectedCells,
       handlePaste,
       handleToggleFilters,
       handleShortcutDelete,
@@ -824,6 +860,33 @@ export const EditableTable: FC<EditableTableProps> = ({
     };
   }, [isFilling, handleFillEnd]);
 
+  // 表示中のセルのフォーカス対象を探す（仮想スクロールで描画していない行は null）
+  const findCellButton = useCallback(
+    (cell: { row: number; col: number }) =>
+      tableContainerRef.current?.querySelector<HTMLElement>(
+        `tr[data-view-row-index="${cell.row}"] td[data-col-index="${cell.col}"] div[role="button"]`
+      ),
+    []
+  );
+
+  // 一括編集ダイアログ。閉じたら表のセルにフォーカスを戻す
+  const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
+  const openBulkEdit = useCallback(() => setIsBulkEditOpen(true), []);
+  const closeBulkEdit = useCallback(() => {
+    setIsBulkEditOpen(false);
+    if (focusedCell !== null) {
+      scrollToViewRow(focusedCell.row);
+      findCellButton(focusedCell)?.focus();
+    }
+  }, [focusedCell, scrollToViewRow, findCellButton]);
+  const applyBulkEdit = useCallback(
+    (value: string) => {
+      handleBulkEdit(value);
+      closeBulkEdit();
+    },
+    [handleBulkEdit, closeBulkEdit]
+  );
+
   // focusedCellが変更されたときに該当セルにフォーカスを当てる
   // focusedCell.row は表示位置。DOM上の並び(仮想スクロールで描画中の行のみ)ではなく
   // data-view-row-index 属性で対象を探し、未描画の行は仮想スクローラで描画対象にする
@@ -834,12 +897,9 @@ export const EditableTable: FC<EditableTableProps> = ({
 
     scrollToViewRow(focusedCell.row);
 
-    const cellButton = tableContainerRef.current?.querySelector<HTMLElement>(
-      `tr[data-view-row-index="${focusedCell.row}"] td[data-col-index="${focusedCell.col}"] div[role="button"]`
-    );
     // 未描画の行は、描画された時点で EditableCell が自身でフォーカスを取得する
-    cellButton?.focus();
-  }, [focusedCell, scrollToViewRow]);
+    findCellButton(focusedCell)?.focus();
+  }, [focusedCell, scrollToViewRow, findCellButton]);
 
   // 矢印キーでセル選択を移動
   useEffect(() => {
@@ -944,7 +1004,7 @@ export const EditableTable: FC<EditableTableProps> = ({
           onInsertColumn={handleInsertColumn}
           onDeleteColumn={handleDeleteColumn}
           isColumnSelected={selectedColumnIndex !== null}
-          onBulkEdit={handleBulkEdit}
+          onBulkEdit={openBulkEdit}
           onClearSelection={clearSelection}
           onCopy={handleCopyWrapper}
           onPaste={handlePasteWrapper}
@@ -1108,6 +1168,14 @@ export const EditableTable: FC<EditableTableProps> = ({
           />
         </DndProvider>
       </div>
+      {isBulkEditOpen && (
+        <TextInputDialog
+          title={`選択中の${selectedCells.size}セルを一括編集`}
+          label="設定する値"
+          onApply={applyBulkEdit}
+          onCancel={closeBulkEdit}
+        />
+      )}
     </div>
   );
 };

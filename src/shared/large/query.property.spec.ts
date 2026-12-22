@@ -1,66 +1,49 @@
 import * as fc from "fast-check";
 import { parseRow } from "../csv/rowCodec";
+import { compareCellValues, sortKey } from "../sort/cellSort";
 import {
-  compareCells,
-  compareSortKeys,
   normalizeFilters,
   normalizeSearchQuery,
   parseRecord,
   rowMatchesFilters,
   searchRows,
-  sortKey,
   sortOrder,
-  type SortKind,
 } from "./query";
 
 /*
  * 性質:
- * (a) sortKey の大小（compareSortKeys）は、通常モードの比較（compareCells）と符号が一致する
- * (b) sortOrder は安定ソート: 昇順・降順とも、同じキーは元の順、違うキーは比較どおり（降順は比較だけを反転）
+ * (b) sortOrder は安定ソート: 通常モードの比較（compareCellValues）で並べ、同じ順位は元の順にしたものと一致する
+ *     （キーと比較関数の一致は ../sort/cellSort.property.spec.ts）
  * (c) フィルタは条件に合う行だけを元の順で残す（モデル: 列ごとに小文字の部分一致の AND）
  * (d) searchRows は、開始セルの次から方向に向かって一周したときに最初に一致するセル（モデル: 全セルを並べて回す）
  * (e) parseRecord は parseRow と同じ結果（parseRow が失敗する行は生テキスト1セル）
  */
 
-const kindArb = fc.constantFrom<SortKind>("basic", "text", "alphanumeric");
 const cellArb = fc.string({
   unit: fc.constantFrom("a", "B", "b", "0", "1", "9", "\u0000", "-", " ", "あ", "Ａ", "￿"),
   maxLength: 6,
 });
 const numericArb = fc.oneof(
   fc.bigInt({ min: 0n, max: 10n ** 30n }).map(String),
-  fc.nat().map(String),
+  fc.integer().map(String),
   cellArb
 );
 const valueArb = fc.oneof(cellArb, numericArb);
 
 describe("query のプロパティ", () => {
-  it("(a) sortKey の大小は compareCells と一致する", () => {
-    fc.assert(
-      fc.property(kindArb, valueArb, valueArb, (kind, a, b) => {
-        expect(Math.sign(compareSortKeys(sortKey(a, kind), sortKey(b, kind)))).toBe(
-          Math.sign(compareCells(a, b, kind))
-        );
-      }),
-      { numRuns: 2000 }
-    );
-  });
-
-  it("(b) sortOrder は安定ソート（降順は比較だけを反転）", () => {
+  it("(b) sortOrder は cellSort の比較による安定ソートと同じ並び", () => {
     fc.assert(
       fc.property(
-        kindArb,
         fc.constantFrom<"asc" | "desc">("asc", "desc"),
         fc.array(valueArb, { maxLength: 40 }),
-        (kind, direction, values) => {
-          const keys = values.map((v) => sortKey(v, kind));
-          const sign = direction === "asc" ? 1 : -1;
+        (direction, values) => {
           const expected = values
             .map((_, i) => i)
-            .sort((i, j) => sign * compareCells(values[i], values[j], kind) || i - j);
-          expect(Array.from(sortOrder(keys, direction))).toEqual(expected);
+            .sort((i, j) => compareCellValues(values[i], values[j], direction) || i - j);
+          expect(sortOrder(values.map(sortKey), direction)).toEqual(expected);
         }
-      )
+      ),
+      { numRuns: 1000 }
     );
   });
 

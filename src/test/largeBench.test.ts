@@ -306,7 +306,6 @@ benchSuite("大容量モードの性能計測", function () {
         sort: { column, direction: "asc" },
       }).result) as ViewJobResult;
       return {
-        sortKind: result.sortKind,
         readMs: ms(result.stats.readMs),
         totalMs: ms(result.stats.totalMs),
         peakHeapUsedMiB: mib(result.stats.peakHeapUsed),

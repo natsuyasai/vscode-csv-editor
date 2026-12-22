@@ -6,11 +6,12 @@ import { useAutoFill } from "@/hooks/useAutoFill";
  * ソート・フィルターで表示順がデータ順と異なる場合のオートフィル (issue #79)
  */
 describe("useAutoFill (表示位置とデータ位置が異なる場合)", () => {
+  // col1 は数字を含まない（先頭か末尾に数字がある文字列は、コピーではなく数字を進めるため）
   const data = [
-    { col0: "0", col1: "x0" },
-    { col0: "1", col1: "x1" },
-    { col0: "2", col1: "x2" },
-    { col0: "3", col1: "x3" },
+    { col0: "0", col1: "xa" },
+    { col0: "1", col1: "xb" },
+    { col0: "2", col1: "xc" },
+    { col0: "3", col1: "xd" },
   ];
   // 表示順: データ位置 [3, 1, 2]
   const viewToData = [3, 1, 2];
@@ -42,7 +43,7 @@ describe("useAutoFill (表示位置とデータ位置が異なる場合)", () =>
     const updateCells =
       vi.fn<(cells: Array<{ rowIdx: number; colIdx: number; value: string }>) => void>();
     fill(updateCells, [1, 1], [2, 1]);
-    expect(updateCells).toHaveBeenCalledWith([{ rowIdx: 2, colIdx: 1, value: "x1" }]);
+    expect(updateCells).toHaveBeenCalledWith([{ rowIdx: 2, colIdx: 1, value: "xb" }]);
   });
 
   it("表示位置の範囲判定(isInFillRange)は表示位置で行う", () => {

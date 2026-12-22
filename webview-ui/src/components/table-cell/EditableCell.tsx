@@ -1,5 +1,6 @@
 import { CellContext } from "@tanstack/react-table";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
 import { RowData } from "../editable-table/types";
@@ -46,6 +47,9 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
     focusedCellValue.col === columnIndex;
 
   const isSelected = isInSelectedCells || isFocused;
+
+  const fillHandleCell = meta?.fillHandleCell;
+  const showsFillHandle = fillHandleCell?.row === rowIndex && fillHandleCell.col === columnIndex;
 
   useEffect(() => {
     setValue(initialValue);
@@ -197,10 +201,14 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         setValue("");
         setIsEditing(true);
       } else if (e.key === "Enter" || e.key === " ") {
+        // 既定動作を止めないと、フォーカスが移った入力欄に改行や空白が入る
+        e.preventDefault();
         setIsEditing(true);
       } else if (e.key === "Delete") {
         // Deleteキー: 内容をクリアするが、編集モードには移行しない
         e.preventDefault();
+        // 選択がある場合は、表のショートカットが選択中の全セルをまとめてクリアする
+        if ((props.table.options.meta?.selectedCells?.size ?? 0) > 0) return;
         setValue("");
         props.table.options.meta?.updateData?.(props.row.index, props.column.id, "");
       } else if (e.key === "Backspace") {
@@ -237,6 +245,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       <textarea
         ref={textareaRef}
         className={styles.textArea}
+        {...{ [TABLE_EDITOR_ATTRIBUTE]: true }}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={handleBlur}
@@ -251,7 +260,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   // 行の高さを取得
   const getRowHeightFn = props.table.options.meta?.getRowHeight;
-  const rowHeight = getRowHeightFn ? getRowHeightFn(rowIndex) : undefined;
+  // 行の高さは行の実体に紐づくため、表示位置ではなくデータ位置で取得する
+  const rowHeight = getRowHeightFn ? getRowHeightFn(props.row.index) : undefined;
 
   // セルのクラス名を決定
   const cellClassName = `${styles.cell} ${
@@ -281,8 +291,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       }
     >
       {value}
-      {/* フィルハンドル（選択中のセルにのみ表示） */}
-      {isSelected && !isEditing && (
+      {/* フィルハンドル（選択範囲の右下のセルにのみ表示） */}
+      {showsFillHandle && (
         <div
           className={styles.fillHandle}
           role="button"

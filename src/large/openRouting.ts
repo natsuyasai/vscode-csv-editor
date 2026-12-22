@@ -254,6 +254,10 @@ export class OpenRouter {
 
 /** コマンド `csv-editor.openEditor`（viewType と同じ名前） */
 export const OPEN_EDITOR_COMMAND = "csv-editor.openEditor";
+/** 表をテキストエディタで開き直すコマンド */
+const OPEN_AS_TEXT_COMMAND = "csv-editor.openAsText";
+/** 表（webview）が処理するショートカットに割り当てる、何もしないコマンド */
+const HANDLED_BY_TABLE_COMMAND = "csv-editor.handledByTable";
 
 /** VSCode の API で動く OpenRouter の依存 */
 export function createOpenRouterDeps(picker: Picker, pending: PendingEncodings): OpenRouterDeps {
@@ -309,6 +313,15 @@ export function registerOpenRouting(router: OpenRouter): vscode.Disposable {
   const tabListener = vscode.window.tabGroups.onDidChangeTabs((event) => {
     handleTabs([...event.opened, ...event.changed]);
   });
+  const openAsText = vscode.commands.registerCommand(OPEN_AS_TEXT_COMMAND, async (arg: unknown) => {
+    const uri = OpenRouter.targetUri(arg, vscode.window.tabGroups.activeTabGroup.activeTab?.input);
+    if (uri) {
+      await router.deps.openWith(uri, TEXT_VIEW_TYPE);
+    }
+  });
+  // キーは webview が処理する。VSCode はショートカットを webview の preventDefault に関係なく実行するため、
+  // 重なる標準の割り当て（Ctrl+Shift+D のデバッグ表示など）をこのコマンドで置き換える
+  const handledByTable = vscode.commands.registerCommand(HANDLED_BY_TABLE_COMMAND, () => undefined);
   handleTabs(vscode.window.tabGroups.all.flatMap((group) => group.tabs));
-  return vscode.Disposable.from(command, tabListener);
+  return vscode.Disposable.from(command, tabListener, openAsText, handledByTable);
 }
