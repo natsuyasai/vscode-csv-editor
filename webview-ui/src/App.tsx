@@ -18,14 +18,14 @@ import { CsvParseError, parseCsv } from "./utilities/csvFormat";
 import { diffRows } from "./utilities/diffRows";
 import { vscode } from "./utilities/vscode";
 
-/** 編集内容を拡張機能(TextDocument)へ送るまでのデバウンス時間(ms) */
+/** 続けて編集したときに、拡張機能(TextDocument)へ送るのを待つデバウンス時間(ms) */
 const SYNC_DEBOUNCE_MS = 300;
 
 export default function App() {
   // 差分の基準になる最新のCSV行データ（ヘッダー行を含むファイル上の行と同じ並び）。
   // 編集のたびにこの配列と比べて、変わった行の範囲だけを操作にする
   const latestRowsRef = useRef<Array<Array<string>>>([]);
-  // 拡張機能へ未送信の操作。順序を保ってためておき、デバウンス後にまとめて送る
+  // 拡張機能へ未送信の操作。順序を保ってためておき、続く編集はデバウンス後にまとめて送る
   const pendingOpsRef = useRef<RowOp[]>([]);
   // 最後に受け取った全文の世代。送る操作に付けて、拡張機能が古い前提の操作を検出できるようにする
   const epochRef = useRef(0);
@@ -58,7 +58,12 @@ export default function App() {
     vscode.postMessage(message);
   }, [cancelPendingSync]);
 
+  // 直後にタブを閉じても未保存の印が付くように、デバウンス中でなければすぐに送る。
+  // 送った後のデバウンス時間内に続いた編集は、まとめて後で送る
   const scheduleSync = useCallback(() => {
+    if (syncTimerRef.current === null) {
+      flushPendingOps();
+    }
     cancelPendingSync();
     syncTimerRef.current = setTimeout(() => {
       syncTimerRef.current = null;
@@ -67,6 +72,21 @@ export default function App() {
   }, [cancelPendingSync, flushPendingOps]);
 
   useEffect(() => cancelPendingSync, [cancelPendingSync]);
+
+  // タブの切り替えや閉じる操作で画面が隠れる前に、未送信の操作を送る
+  useEffect(() => {
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") {
+        flushPendingOps();
+      }
+    };
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    window.addEventListener("pagehide", flushPendingOps);
+    return () => {
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+      window.removeEventListener("pagehide", flushPendingOps);
+    };
+  }, [flushPendingOps]);
 
   const [csvArray, setCSVArray] = useState<Array<Array<string>>>([]);
   // 直近の読み込みでCSVとして解析できなかった場合のエラー（この間はテーブルを表示せず、書き換えも行わない）
