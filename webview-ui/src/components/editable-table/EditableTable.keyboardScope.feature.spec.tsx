@@ -41,6 +41,8 @@ const cellOf = (row: number, col: number) =>
   )!;
 
 const outsiders: HTMLElement[] = [];
+/** ステップをまたぐと vi.fn の記録は消えるため、保存回数を数える */
+const recorder = { saveCount: 0 };
 
 const appendButtonIn = (parent: HTMLElement) => {
   const button = document.createElement("button");
@@ -84,9 +86,11 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   Background(({ Given }) => {
     Given("2行2列の表を開いて左上のセルを選んでいる", () => {
       setupDomSize();
-      render(
-        <EditableTable csvArray={CSV} theme="light" setCSVArray={vi.fn()} onApply={vi.fn()} />
-      );
+      recorder.saveCount = 0;
+      const save = () => {
+        recorder.saveCount += 1;
+      };
+      render(<EditableTable csvArray={CSV} theme="light" setCSVArray={save} onApply={vi.fn()} />);
       fireEvent.mouseDown(cellOf(0, 0));
       fireEvent.mouseUp(cellOf(0, 0));
     });
@@ -98,6 +102,17 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
     Then("2行目の左のセルにフォーカスがある", () => {
       expect(document.activeElement).toBe(cellOf(1, 0));
+    });
+  });
+
+  Scenario("検索欄のボタンで Delete を押してもセルの内容は消えない", ({ When, Then }) => {
+    When('"検索欄のボタン" にフォーカスして Delete キーを押す', () => {
+      const button = createPart["検索欄のボタン"]();
+      act(() => button.focus());
+      fireEvent.keyDown(button, { key: "Delete" });
+    });
+    Then("表の内容は変わらない", () => {
+      expect(recorder.saveCount).toBe(0);
     });
   });
 

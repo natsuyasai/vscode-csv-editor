@@ -733,9 +733,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     [resolveTargetColumnIndex, _insertCol, resetTargetSelection]
   );
 
-  // 列見出しやダイアログにフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
+  // 列見出し・ダイアログ・検索欄にフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
   const canClearSelectedCells = useCallback(
-    () => !document.activeElement?.closest('th, [role="dialog"]'),
+    () => !document.activeElement?.closest('th, [role="dialog"], [role="search"]'),
     []
   );
 
