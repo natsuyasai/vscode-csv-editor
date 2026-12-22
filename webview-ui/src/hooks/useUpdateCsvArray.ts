@@ -3,6 +3,10 @@ import { useHistory } from "./useHistory";
 
 const NEW_COLUMN_HEADER = "new column";
 
+/** 空ファイルから作る表の行数（1行目はヘッダー）と列数 */
+const NEW_TABLE_ROW_COUNT = 3;
+const NEW_TABLE_COLUMN_COUNT = 3;
+
 export function useUpdateCsvArray(
   csvArray: Array<Array<string>>,
   setCSVArray: (csv: Array<Array<string>>) => void,
@@ -31,6 +35,15 @@ export function useUpdateCsvArray(
   /** 行も列も存在しない状態（空ファイル） */
   function isEmptyCsv() {
     return csvArray.length === 0 || csvArray[0].length === 0;
+  }
+
+  /** 空ファイルに空の表を作る。1回の元に戻すで取り消せる */
+  function createTable() {
+    setCSVArrayAndPushHistory(
+      Array.from({ length: NEW_TABLE_ROW_COUNT }, () =>
+        Array<string>(NEW_TABLE_COLUMN_COUNT).fill("")
+      )
+    );
   }
 
   function insertRow(insertRowIdx: number) {
@@ -229,6 +242,7 @@ export function useUpdateCsvArray(
   }
 
   return {
+    createTable,
     insertRow,
     deleteRow,
     updateRow,

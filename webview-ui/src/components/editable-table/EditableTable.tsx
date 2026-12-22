@@ -46,6 +46,7 @@ import {
   type RowIndexMapper,
 } from "./rowIndexMapper";
 import { editableTableFeatures, type EditableTableFeatures } from "./tableFeatures";
+import { TableNotice } from "./TableNotice";
 import type { EditableTableProps, RowData } from "./types";
 import { v8CompatAutoSortFn } from "./v8CompatSort";
 
@@ -58,9 +59,11 @@ export const EditableTable: FC<EditableTableProps> = ({
   theme,
   setCSVArray,
   onApply,
+  isLoading = false,
 }) => {
   const { isIgnoreHeaderRow, rowSize, setIsIgnoreHeaderRow, setRowSize } = useHeaderAction();
   const {
+    createTable,
     insertRow: _insertRowRaw,
     deleteRow: _deleteRowRaw,
     updateRow: _updateRow,
@@ -522,6 +525,35 @@ export const EditableTable: FC<EditableTableProps> = ({
     // rowSizeを設定すると、useEffectでrowHeightが自動的に更新される
     setRowSize(size);
   }
+
+  // 作成した表は、設定にかかわらず1行目をヘッダーとして扱う
+  const handleCreateTable = () => {
+    setIsIgnoreHeaderRow(false);
+    createTable();
+  };
+
+  // 表示する行がないときの案内
+  const renderNotice = () => {
+    if (isLoading) {
+      return null;
+    }
+    if (columnCount === 0) {
+      return (
+        <TableNotice
+          message="このファイルは空です"
+          actionLabel="表を作成"
+          onAction={handleCreateTable}
+        />
+      );
+    }
+    if (data.length === 0) {
+      return <TableNotice message="データ行がありません" />;
+    }
+    if (viewRows.length === 0) {
+      return <TableNotice message="条件に一致する行がありません" />;
+    }
+    return null;
+  };
 
   const handleApply = useCallback(() => {
     onApply();
@@ -1123,6 +1155,7 @@ export const EditableTable: FC<EditableTableProps> = ({
                 })}
               </tbody>
             </table>
+            {renderNotice()}
           </div>
           <PortalManager
             isShowSearch={searchOpen}
