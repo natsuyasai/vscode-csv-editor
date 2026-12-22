@@ -1,5 +1,5 @@
 import { CellContext } from "@tanstack/react-table";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { EditableTableFeatures } from "@/components/editable-table/tableFeatures";
@@ -270,6 +270,26 @@ describe("EditableCell", () => {
     });
   });
 
+  it("フィルハンドルは、フィルハンドルを出すセルにだけ表示する", () => {
+    const renderWithHandleAt = (row: number) =>
+      render(
+        <EditableCell
+          {...createMockProps({
+            table: {
+              options: { meta: { selectedCells: new Set(["0-0"]), fillHandleCell: { row, col: 0 } } },
+              getRowModel: () => ({ rows: [{ index: 0 }] }),
+            } as never,
+          })}
+        />
+      );
+
+    renderWithHandleAt(1);
+    expect(screen.queryByLabelText("Auto fill handle")).not.toBeInTheDocument();
+    cleanup();
+    renderWithHandleAt(0);
+    expect(screen.getByLabelText("Auto fill handle")).toBeInTheDocument();
+  });
+
   it("should render with selected state", () => {
     const selectedCells = new Set(["0-0"]);
     const props = createMockProps({
@@ -277,6 +297,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             selectedCells,
+            fillHandleCell: { row: 0, col: 0 },
             updateData: vi.fn(),
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),

@@ -103,13 +103,13 @@ export const SortedRangeSelection: Story = {
       { target: cellOf(canvasElement, "a") },
       { keys: "[/MouseLeft]" },
     ]);
-    // 選択された3セル(c, d, a)にフィルハンドルが表示され、範囲外の b には表示されない
+    // フィルハンドルは選択範囲(c, d, a)の右下の a にだけ表示される
     await waitFor(async () => {
       const handles = canvasElement.querySelectorAll('[aria-label="Auto fill handle"]');
-      await expect(handles.length).toBe(3);
+      await expect(handles.length).toBe(1);
       await expect(
-        cellOf(canvasElement, "b").querySelector('[aria-label="Auto fill handle"]')
-      ).toBeNull();
+        cellOf(canvasElement, "a").querySelector('[aria-label="Auto fill handle"]')
+      ).not.toBeNull();
     });
   },
 };

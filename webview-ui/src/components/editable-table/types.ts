@@ -45,6 +45,8 @@ declare module "@tanstack/react-table" {
     handleFillStart?: (row: number, col: number) => void;
     handleFillMove?: (row: number, col: number) => void;
     handleFillEnd?: () => void;
+    /** フィルハンドルを出すセル（選択範囲の右下） */
+    fillHandleCell?: { row: number; col: number } | null;
     // 行の高さ取得
     getRowHeight?: (rowIndex: number) => number;
     // データ位置(row.index)から表示位置(ソート・フィルター後の並び)を取得

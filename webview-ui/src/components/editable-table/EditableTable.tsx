@@ -31,6 +31,7 @@ import { useRowResize } from "@/hooks/useRowResize";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
+import { toSelectionRange } from "@/utilities/cellRange";
 import { PortalManager } from "../common/PortalManager";
 import { Header } from "../header/Header";
 import { EditableCell } from "../table-cell/EditableCell";
@@ -47,6 +48,7 @@ import {
 } from "./rowIndexMapper";
 import { editableTableFeatures, type EditableTableFeatures } from "./tableFeatures";
 import type { EditableTableProps, RowData } from "./types";
+import { useSelectRange } from "./useSelectRange";
 
 // データの正本は csvArray で、編集は常に updateCells 等のコールバック経由で行うため、
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
@@ -160,18 +162,25 @@ export const EditableTable: FC<EditableTableProps> = ({
     [_handleShiftClick]
   );
 
-  // オートフィル機能
-  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
-    data,
-    _updateCells,
-    viewToDataIndex
-  );
-
   const [showFilters, setShowFilters] = useState(false);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
   const [focusedColumnIndex, setFocusedColumnIndex] = useState<number | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
+
+  // オートフィル機能。選択範囲全体を元にし、フィル後は広げた範囲を選択する
+  const selectionRange = useMemo(
+    () => toSelectionRange(selectedCells, focusedCell),
+    [selectedCells, focusedCell]
+  );
+  const selectRange = useSelectRange(_handleCellMouseDown, handleCellMouseUp, _handleShiftClick);
+  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
+    data,
+    _updateCells,
+    viewToDataIndex,
+    selectionRange,
+    selectRange
+  );
 
   // 列の配置調整機能
   const {
@@ -451,6 +460,10 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleFillStart,
       handleFillMove,
       handleFillEnd,
+      fillHandleCell: selectionRange && {
+        row: selectionRange.endRow,
+        col: selectionRange.endCol,
+      },
       // 行の高さ取得
       getRowHeight,
       // 行の表示位置取得
