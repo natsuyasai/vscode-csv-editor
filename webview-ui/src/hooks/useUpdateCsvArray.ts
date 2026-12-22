@@ -84,23 +84,7 @@ export function useUpdateCsvArray(
   }
 
   function updateCell(rowIdx: number, colIdx: number, text: string) {
-    if (csvArray.length === 0) {
-      return;
-    }
-    let correctionRowIdx = rowIdx;
-    if (!isIgnoreHeaderRow) {
-      correctionRowIdx += 1;
-    }
-    // 変更のない行は同じ参照のまま使い、変更する行だけ行IDを引き継いで作り直す
-    const updatedCSVArray = csvArray.map((row, idx) => {
-      if (idx !== correctionRowIdx) {
-        return row;
-      }
-      const newRow = [...row];
-      newRow[colIdx] = text;
-      return inheritRowId(row, newRow);
-    });
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    updateCells([{ rowIdx, colIdx, value: text }]);
   }
 
   function insertCol(insertColIdx: number) {
@@ -130,7 +114,8 @@ export function useUpdateCsvArray(
   }
 
   function updateCol(idx: number, text: string) {
-    if (csvArray.length === 0) {
+    // ヘッダー行を無視している間はヘッダーが存在しない（先頭行はデータ行なので書き換えない）
+    if (csvArray.length === 0 || isIgnoreHeaderRow || csvArray[0][idx] === text) {
       return;
     }
     const updatedCSVArray = csvArray.map((row, rowIdx) => {
@@ -178,31 +163,68 @@ export function useUpdateCsvArray(
     setCSVArrayAndPushHistory(newCsvArray);
   }
 
-  function updateCells(cells: Array<{ rowIdx: number; colIdx: number; value: string }>) {
-    if (csvArray.length === 0 || cells.length === 0) {
+  /**
+   * 複数のセルを1回の履歴で書き換える。rowIdx はデータ行の位置。
+   * 表の範囲外への書き込みは無視する（不揃いな行を作らない）。
+   * `expand` を指定すると、足りない列を全行に、足りない行を末尾に足してから書き込む
+   */
+  function updateCells(
+    cells: Array<{ rowIdx: number; colIdx: number; value: string }>,
+    { expand = false }: { expand?: boolean } = {}
+  ) {
+    if (csvArray.length === 0) {
       return;
     }
 
-    // 変更のある行だけ、行IDを引き継いで作り直す。それ以外は同じ参照のまま使う
+    const headerOffset = isIgnoreHeaderRow ? 0 : 1;
+    const columnCount = csvArray[0].length;
+    const requiredColumnCount = expand
+      ? cells.reduce((max, { colIdx }) => Math.max(max, colIdx + 1), columnCount)
+      : columnCount;
+    const requiredRowCount = expand
+      ? cells.reduce((max, { rowIdx }) => Math.max(max, rowIdx + 1 + headerOffset), csvArray.length)
+      : csvArray.length;
+
+    // 変わる行だけ、行IDを引き継いで作り直す。それ以外は同じ参照のまま使う
     const updatedCSVArray = [...csvArray];
     const copiedRows = new Set<number>();
 
+    if (requiredColumnCount > columnCount) {
+      csvArray.forEach((row, position) => {
+        const isHeaderRow = !isIgnoreHeaderRow && position === 0;
+        const added = Array<string>(requiredColumnCount - columnCount).fill(
+          isHeaderRow ? NEW_COLUMN_HEADER : ""
+        );
+        updatedCSVArray[position] = inheritRowId(row, [...row, ...added]);
+        copiedRows.add(position);
+      });
+    }
+    while (updatedCSVArray.length < requiredRowCount) {
+      copiedRows.add(updatedCSVArray.length);
+      updatedCSVArray.push(Array<string>(requiredColumnCount).fill(""));
+    }
+
     cells.forEach(({ rowIdx, colIdx, value }) => {
-      let correctionRowIdx = rowIdx;
-      if (!isIgnoreHeaderRow) {
-        correctionRowIdx += 1;
+      const position = rowIdx + headerOffset;
+      const isOutOfRange =
+        rowIdx < 0 ||
+        position >= updatedCSVArray.length ||
+        colIdx < 0 ||
+        colIdx >= requiredColumnCount;
+      if (isOutOfRange || updatedCSVArray[position][colIdx] === value) {
+        return;
       }
-      if (correctionRowIdx >= 0 && correctionRowIdx < updatedCSVArray.length) {
-        if (!copiedRows.has(correctionRowIdx)) {
-          copiedRows.add(correctionRowIdx);
-          updatedCSVArray[correctionRowIdx] = inheritRowId(csvArray[correctionRowIdx], [
-            ...csvArray[correctionRowIdx],
-          ]);
-        }
-        updatedCSVArray[correctionRowIdx][colIdx] = value;
+      if (!copiedRows.has(position)) {
+        copiedRows.add(position);
+        updatedCSVArray[position] = inheritRowId(csvArray[position], [...csvArray[position]]);
       }
+      updatedCSVArray[position][colIdx] = value;
     });
 
+    // 何も変わらない場合は履歴に積まない（やり直しの履歴も残す）
+    if (copiedRows.size === 0) {
+      return;
+    }
     setCSVArrayAndPushHistory(updatedCSVArray);
   }
 

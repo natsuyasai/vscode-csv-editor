@@ -13,6 +13,7 @@ import { ParseErrorView } from "./components/common/ParseErrorView";
 import { EditableTable } from "./components/editable-table/EditableTable";
 import { useEventListener } from "./hooks/useEventListener";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { commitActiveEdit } from "./utilities/activeEdit";
 import { CsvParseError, parseCsv } from "./utilities/csvFormat";
 import { diffRows } from "./utilities/diffRows";
 import { vscode } from "./utilities/vscode";
@@ -133,6 +134,8 @@ export default function App() {
   }, []);
 
   const handleApply = useCallback(() => {
+    // 入力中の値を先に確定し、未送信の操作に含める
+    commitActiveEdit();
     // 未送信の操作を先に送り、拡張機能がそれを反映してから保存できるようにする
     flushPendingOps();
     vscode.postMessage({ type: "save" } satisfies SaveMessage);
