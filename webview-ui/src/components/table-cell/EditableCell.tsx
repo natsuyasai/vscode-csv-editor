@@ -1,5 +1,6 @@
 import { CellContext } from "@tanstack/react-table";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
 import { RowData } from "../editable-table/types";
@@ -239,6 +240,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       <textarea
         ref={textareaRef}
         className={styles.textArea}
+        {...{ [TABLE_EDITOR_ATTRIBUTE]: true }}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={handleBlur}
