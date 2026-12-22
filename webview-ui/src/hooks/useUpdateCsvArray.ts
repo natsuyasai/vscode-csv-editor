@@ -84,23 +84,7 @@ export function useUpdateCsvArray(
   }
 
   function updateCell(rowIdx: number, colIdx: number, text: string) {
-    if (csvArray.length === 0) {
-      return;
-    }
-    let correctionRowIdx = rowIdx;
-    if (!isIgnoreHeaderRow) {
-      correctionRowIdx += 1;
-    }
-    // 変更のない行は同じ参照のまま使い、変更する行だけ行IDを引き継いで作り直す
-    const updatedCSVArray = csvArray.map((row, idx) => {
-      if (idx !== correctionRowIdx) {
-        return row;
-      }
-      const newRow = [...row];
-      newRow[colIdx] = text;
-      return inheritRowId(row, newRow);
-    });
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    updateCells([{ rowIdx, colIdx, value: text }]);
   }
 
   function insertCol(insertColIdx: number) {
@@ -130,7 +114,8 @@ export function useUpdateCsvArray(
   }
 
   function updateCol(idx: number, text: string) {
-    if (csvArray.length === 0) {
+    // ヘッダー行を無視している間はヘッダーが存在しない（先頭行はデータ行なので書き換えない）
+    if (csvArray.length === 0 || isIgnoreHeaderRow || csvArray[0][idx] === text) {
       return;
     }
     const updatedCSVArray = csvArray.map((row, rowIdx) => {
@@ -179,30 +164,34 @@ export function useUpdateCsvArray(
   }
 
   function updateCells(cells: Array<{ rowIdx: number; colIdx: number; value: string }>) {
-    if (csvArray.length === 0 || cells.length === 0) {
+    if (csvArray.length === 0) {
       return;
     }
 
-    // 変更のある行だけ、行IDを引き継いで作り直す。それ以外は同じ参照のまま使う
+    // 値が変わる行だけ、行IDを引き継いで作り直す。それ以外は同じ参照のまま使う
+    const headerOffset = isIgnoreHeaderRow ? 0 : 1;
     const updatedCSVArray = [...csvArray];
     const copiedRows = new Set<number>();
 
     cells.forEach(({ rowIdx, colIdx, value }) => {
-      let correctionRowIdx = rowIdx;
-      if (!isIgnoreHeaderRow) {
-        correctionRowIdx += 1;
+      const position = rowIdx + headerOffset;
+      if (rowIdx < 0 || position >= updatedCSVArray.length) {
+        return;
       }
-      if (correctionRowIdx >= 0 && correctionRowIdx < updatedCSVArray.length) {
-        if (!copiedRows.has(correctionRowIdx)) {
-          copiedRows.add(correctionRowIdx);
-          updatedCSVArray[correctionRowIdx] = inheritRowId(csvArray[correctionRowIdx], [
-            ...csvArray[correctionRowIdx],
-          ]);
-        }
-        updatedCSVArray[correctionRowIdx][colIdx] = value;
+      if (updatedCSVArray[position][colIdx] === value) {
+        return;
       }
+      if (!copiedRows.has(position)) {
+        copiedRows.add(position);
+        updatedCSVArray[position] = inheritRowId(csvArray[position], [...csvArray[position]]);
+      }
+      updatedCSVArray[position][colIdx] = value;
     });
 
+    // 何も変わらない場合は履歴に積まない（やり直しの履歴も残す）
+    if (copiedRows.size === 0) {
+      return;
+    }
     setCSVArrayAndPushHistory(updatedCSVArray);
   }
 

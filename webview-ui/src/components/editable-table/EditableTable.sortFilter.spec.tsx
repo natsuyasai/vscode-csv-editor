@@ -205,9 +205,15 @@ describe("EditableTable ソート中の表示位置整合性", () => {
   });
 
   it("オートフィルは画面上で下方向の行へ適用される", () => {
-    const { setCSVArray } = setup();
+    // 連番の結果が元の値と同じになると表は書き換えられないため、間隔の空いた値を使う
+    const { setCSVArray } = setup([
+      ["name", "num"],
+      ["a", "30"],
+      ["b", "10"],
+      ["c", "20"],
+    ]);
     sortByNum();
-    // view0(b, num=1) の num セルを選択し、フィルハンドルを view2(a) までドラッグ
+    // view0(b, num=10) の num セルを選択し、フィルハンドルを view2(a) までドラッグ
     fireEvent.mouseDown(cellOf("b", 1));
     fireEvent.mouseUp(cellOf("b", 1));
     const handle = within(cellOf("b", 1)).getByLabelText("Auto fill handle");
@@ -217,12 +223,12 @@ describe("EditableTable ソート中の表示位置整合性", () => {
     act(() => {
       fireEvent.mouseUp(document);
     });
-    // 連番: view1(c)=2, view2(a)=3
+    // 連番: view1(c)=11, view2(a)=12
     expect(setCSVArray).toHaveBeenLastCalledWith([
       ["name", "num"],
-      ["a", "3"],
-      ["b", "1"],
-      ["c", "2"],
+      ["a", "12"],
+      ["b", "10"],
+      ["c", "11"],
     ]);
   });
 
