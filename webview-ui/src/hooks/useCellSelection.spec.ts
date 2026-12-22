@@ -366,3 +366,46 @@ describe("useCellSelection", () => {
     expect(mockWriteText).toHaveBeenCalledWith('"A""B"\t"C""D""E"');
   });
 });
+
+describe("useCellSelection 大きな選択範囲", () => {
+  // Math.min(...配列) の展開は引数の数の上限を超えるとスタックオーバーフローする
+  const ROWS = 60000;
+  const COLS = 10;
+
+  const selectAll = () => {
+    const writes: string[] = [];
+    const updates: unknown[][] = [];
+    Object.assign(navigator, {
+      clipboard: {
+        readText: () => Promise.resolve("x"),
+        writeText: (text: string) => {
+          writes.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+    const data = Array.from({ length: ROWS }, () => ({ col0: "a" }));
+    const { result } = renderHook(() =>
+      useCellSelection(data, () => {}, (cells) => updates.push(cells))
+    );
+    act(() => result.current.handleCellMouseDown(0, 0));
+    act(() => result.current.handleCellMouseEnter(ROWS - 1, COLS - 1));
+    return { result, writes, updates };
+  };
+
+  it("数十万セルを選択してもコピーできる", async () => {
+    const { result, writes } = selectAll();
+
+    await act(() => result.current.handleCopy());
+
+    expect(writes).toHaveLength(1);
+  });
+
+  it("数十万セルを選択しても貼り付けられる", async () => {
+    const { result, updates } = selectAll();
+
+    await act(() => result.current.handlePaste());
+
+    expect(updates).toHaveLength(1);
+  });
+});

@@ -2,6 +2,28 @@ import { useCallback, useEffect, useState } from "react";
 import { identityRowIndexMapper } from "@/components/editable-table/rowIndexMapper";
 import { escapeTsvCell, parseTsv } from "@/utilities/tsv";
 
+/** 選択中のセルのキー("行-列")を位置にする */
+const parseCellKey = (cellKey: string) => {
+  const [row, col] = cellKey.split("-");
+  return { row: parseInt(row), col: parseInt(col) };
+};
+
+/**
+ * 選択中のセルを囲む矩形（表示位置）。
+ * Math.min(...配列) の展開は大きな選択で引数の数の上限を超えるため、ループで求める
+ */
+const getSelectionBounds = (selectedCells: ReadonlySet<string>) => {
+  const bounds = { minRow: Infinity, maxRow: -Infinity, minCol: Infinity, maxCol: -Infinity };
+  selectedCells.forEach((cellKey) => {
+    const { row, col } = parseCellKey(cellKey);
+    bounds.minRow = Math.min(bounds.minRow, row);
+    bounds.maxRow = Math.max(bounds.maxRow, row);
+    bounds.minCol = Math.min(bounds.minCol, col);
+    bounds.maxCol = Math.max(bounds.maxCol, col);
+  });
+  return bounds;
+};
+
 /**
  * セル選択機能のカスタムフック
  * 複数セルの選択、一括編集、コピー&ペースト機能を提供
@@ -153,26 +175,8 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       return;
     }
 
-    // 選択されたセルを行と列でグループ化
-    const cellsArray = Array.from(selectedCells).map((cellKey) => {
-      const [rowStr, colStr] = cellKey.split("-");
-      return {
-        row: parseInt(rowStr),
-        col: parseInt(colStr),
-      };
-    });
-
-    // 行と列でソート
-    cellsArray.sort((a, b) => {
-      if (a.row !== b.row) return a.row - b.row;
-      return a.col - b.col;
-    });
-
     // TSV形式でデータを作成（Excelと互換性あり）
-    const minRow = Math.min(...cellsArray.map((c) => c.row));
-    const maxRow = Math.max(...cellsArray.map((c) => c.row));
-    const minCol = Math.min(...cellsArray.map((c) => c.col));
-    const maxCol = Math.max(...cellsArray.map((c) => c.col));
+    const { minRow, maxRow, minCol, maxCol } = getSelectionBounds(selectedCells);
 
     const rows: string[] = [];
     for (let row = minRow; row <= maxRow; row++) {
@@ -207,15 +211,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       const rows = parseTsv(text);
 
       // 選択範囲の左上のセルを取得
-      const cellsArray = Array.from(selectedCells).map((cellKey) => {
-        const [rowStr, colStr] = cellKey.split("-");
-        return {
-          row: parseInt(rowStr),
-          col: parseInt(colStr),
-        };
-      });
-      const minRow = Math.min(...cellsArray.map((c) => c.row));
-      const minCol = Math.min(...cellsArray.map((c) => c.col));
+      const { minRow, minCol } = getSelectionBounds(selectedCells);
 
       // データを更新
       if (updateCellsCallback) {
