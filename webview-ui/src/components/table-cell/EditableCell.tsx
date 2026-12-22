@@ -197,6 +197,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         setValue("");
         setIsEditing(true);
       } else if (e.key === "Enter" || e.key === " ") {
+        // 既定動作を止めないと、フォーカスが移った入力欄に改行や空白が入る
+        e.preventDefault();
         setIsEditing(true);
       } else if (e.key === "Delete") {
         // Deleteキー: 内容をクリアするが、編集モードには移行しない

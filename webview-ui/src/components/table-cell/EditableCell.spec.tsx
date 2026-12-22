@@ -401,3 +401,18 @@ describe("EditableCell 行の高さ", () => {
     expect(screen.getByRole("button")).toHaveStyle({ height: "100px" });
   });
 });
+
+describe("EditableCell 編集開始キー", () => {
+  it.each([
+    ["Enter", "{Enter}"],
+    ["Space", " "],
+  ])("%sで編集を始めても、値に改行や空白が足されない", async (_name, key) => {
+    const user = userEvent.setup();
+    render(<EditableCell {...createMockProps()} />);
+
+    screen.getByRole("button").focus();
+    await user.keyboard(key);
+
+    expect(screen.getByRole("textbox")).toHaveValue("test value");
+  });
+});
