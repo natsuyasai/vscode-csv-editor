@@ -1,11 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ROW_ID_KEY } from "@/types";
 import {
+  buildReplacements,
   DEFAULT_SEARCH_OPTIONS,
   findMatches,
   indexAfter,
   indexAtOrAfter,
   indexBefore,
+  type CellReplacement,
   type SearchOptions,
   type SearchPosition,
 } from "@/utilities/tableSearch";
@@ -21,6 +23,8 @@ export interface UseTableSearchOptions {
   columnCount?: number;
   /** 検索を閉じるときに、移動先となる現在の一致を通知する（移動しないときは null） */
   onClose?: (match: SearchPosition | null) => void;
+  /** 置換で値が変わるセル（表示位置）をまとめて反映する */
+  onReplaceCells?: (cells: CellReplacement[]) => void;
 }
 
 /** 現在の一致を数える基準の位置。行の追加・削除や並び替えに追従できるよう行IDも持つ */
@@ -45,7 +49,7 @@ const createMatchFinder = (rows: Array<Record<string, unknown>>, columnCount?: n
 };
 
 /**
- * テーブル検索のカスタムフック
+ * テーブル検索・置換のカスタムフック
  *
  * 検索対象・検索結果の位置はすべて「表示位置」(ソート・フィルター後の並び)で扱う。
  * 一致位置は保持せず、表示中のデータと検索語から導出するため、編集や行の削除に追従する。
@@ -57,12 +61,14 @@ const createMatchFinder = (rows: Array<Record<string, unknown>>, columnCount?: n
 export const useTableSearch = <TData extends Record<string, unknown>>(
   viewRows: TData[],
   scrollToRow: (viewRowIdx: number) => void,
-  { startPosition = null, columnCount, onClose }: UseTableSearchOptions = {}
+  { startPosition = null, columnCount, onClose, onReplaceCells }: UseTableSearchOptions = {}
 ) => {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [replaceRequested, setReplaceRequested] = useState(false);
   const [query, setQuery] = useState("");
   const [options, setOptionsState] = useState<SearchOptions>(DEFAULT_SEARCH_OPTIONS);
   const [cursor, setCursor] = useState<Cursor | null>(null);
+  const [replacedCount, setReplacedCount] = useState<number | null>(null);
   /** 直近の検索操作の時点の開始位置。これと異なれば、検索中にフォーカスが移されている */
   const seenStartRef = useRef<UseTableSearchOptions["startPosition"]>(null);
 
@@ -127,6 +133,7 @@ export const useTableSearch = <TData extends Record<string, unknown>>(
   };
 
   const goTo = (index: number) => {
+    setReplacedCount(null);
     moveCursor(matches[index]);
     scrollToMatch(matches, index);
   };
@@ -134,6 +141,7 @@ export const useTableSearch = <TData extends Record<string, unknown>>(
   const handleSearch = (text: string) => {
     const nextQuery = text.trim();
     setQuery(nextQuery);
+    setReplacedCount(null);
     if (nextQuery === "") {
       return;
     }
@@ -148,6 +156,7 @@ export const useTableSearch = <TData extends Record<string, unknown>>(
 
   const setOptions = (nextOptions: SearchOptions) => {
     setOptionsState(nextOptions);
+    setReplacedCount(null);
     const found = find(query, nextOptions);
     scrollToMatch(
       found,
@@ -173,21 +182,58 @@ export const useTableSearch = <TData extends Record<string, unknown>>(
     );
   };
 
+  /** 現在の一致のセルを置換して次の一致へ移る */
+  const handleReplace = (replacement: string) => {
+    if (!currentMatch) {
+      return;
+    }
+    const moved = movedPosition();
+    if (moved) {
+      // 別のセルへ移った直後は、置換する一致を示すだけにする
+      goTo(indexAtOrAfter(matches, moved));
+      return;
+    }
+    const cells = buildReplacements(viewRows, [currentMatch], query, replacement, options);
+    goTo((currentIndex + 1) % matches.length);
+    if (cells.length > 0) {
+      onReplaceCells?.(cells);
+    }
+  };
+
+  const handleReplaceAll = (replacement: string) => {
+    if (matches.length === 0) {
+      return;
+    }
+    const cells = buildReplacements(viewRows, matches, query, replacement, options);
+    if (cells.length > 0) {
+      onReplaceCells?.(cells);
+    }
+    setReplacedCount(cells.length);
+  };
+
   const handleCloseSearch = () => {
     onClose?.(movedPosition() ? null : currentMatch);
     setSearchOpen(false);
     setQuery("");
     setCursor(null);
+    setReplacedCount(null);
   };
 
-  const openSearch = useCallback(() => {
+  const openSearch = useCallback((withReplace = false) => {
+    setReplaceRequested(withReplace);
     setSearchOpen(true);
   }, []);
 
-  const statusMessage = query !== "" && matches.length === 0 ? "見つかりません" : undefined;
+  let statusMessage: string | undefined;
+  if (replacedCount !== null) {
+    statusMessage = `${replacedCount}件のセルを置換しました`;
+  } else if (query !== "" && matches.length === 0) {
+    statusMessage = "見つかりません";
+  }
 
   return {
     searchOpen,
+    replaceRequested,
     options,
     setOptions,
     matchedItemPositions: matches,
@@ -197,6 +243,8 @@ export const useTableSearch = <TData extends Record<string, unknown>>(
     handleSearch,
     handleNextSearch,
     handlePreviousSearch,
+    handleReplace,
+    handleReplaceAll,
     handleCloseSearch,
     openSearch,
   };

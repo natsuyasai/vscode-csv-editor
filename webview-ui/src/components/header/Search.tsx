@@ -8,6 +8,13 @@ import styles from "./Search.module.scss";
 /** 入力が止まってから検索するまでの待ち時間 */
 const SEARCH_DEBOUNCE_MS = 150;
 
+export interface SearchReplaceProps {
+  onReplace: (replacement: string) => void;
+  onReplaceAll: (replacement: string) => void;
+  /** 置換欄を開いた状態で表示する */
+  defaultOpen?: boolean;
+}
+
 export interface SearchProps {
   isMatching?: boolean;
   /** 前へ/次へを押せるか。省略時は isMatching と同じ（一致件数を持たない呼び出し側が指定する） */
@@ -25,6 +32,8 @@ export interface SearchProps {
   /** 指定すると、大文字小文字の区別・セル全体の一致の切り替えを表示する */
   options?: SearchOptions;
   onOptionsChange?: (options: SearchOptions) => void;
+  /** 指定すると置換欄を使える */
+  replace?: SearchReplaceProps;
 }
 
 /** VscodeTextfield の内側の input にフォーカスを当てて全選択する */
@@ -76,8 +85,11 @@ export const Search: FC<SearchProps> = ({
   incremental = false,
   options,
   onOptionsChange,
+  replace,
 }) => {
   const [searchText, setSearchText] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [showReplace, setShowReplace] = useState(replace?.defaultOpen ?? false);
   const inputRef = useRef<HTMLElement>(null);
   const navigable = canNavigate ?? isMatching;
   const status =
@@ -139,6 +151,15 @@ export const Search: FC<SearchProps> = ({
     }
   };
 
+  /** 検索欄の語がまだ検索されていなければ、置換の前に検索して一致を示す */
+  const runReplace = (action: (replacement: string) => void) => {
+    if (searchText !== submittedRef.current) {
+      submit(searchText);
+      return;
+    }
+    action(replacement);
+  };
+
   // 検索欄を開いている間は、フォーカスの位置に関係なく働く
   useKeyboardShortcuts({
     shortcuts: [
@@ -159,6 +180,16 @@ export const Search: FC<SearchProps> = ({
         preventDefault: true,
         handler: () => focusTextfield(inputRef.current),
       },
+      {
+        key: "h",
+        mod: true,
+        preventDefault: true,
+        condition: () => replace !== undefined,
+        handler: () => {
+          setShowReplace(true);
+          focusTextfield(inputRef.current);
+        },
+      },
     ],
   });
 
@@ -175,8 +206,30 @@ export const Search: FC<SearchProps> = ({
     }
   }
 
+  function handleReplaceKeyDown(e: React.KeyboardEvent) {
+    if (e.key !== "Enter" || isImeComposing(e) || !replace) {
+      return;
+    }
+    e.preventDefault();
+    runReplace(replace.onReplace);
+  }
+
   return (
     <div role="search" className={styles.searchRoot}>
+      {replace && (
+        <VscodeButton
+          className={styles.expandButton}
+          aria-label="置換欄の表示切り替え"
+          aria-expanded={showReplace}
+          title="置換欄の表示切り替え"
+          tabIndex={0}
+          secondary
+          onMouseDown={keepFocus}
+          onClick={() => setShowReplace((visible) => !visible)}
+        >
+          <VscodeIcon name={showReplace ? "chevron-down" : "chevron-right"} action-icon />
+        </VscodeButton>
+      )}
       <div className={styles.rows}>
         <div className={styles.row}>
           <VscodeTextfield
@@ -243,6 +296,38 @@ export const Search: FC<SearchProps> = ({
             <VscodeIcon name="close" action-icon />
           </VscodeButton>
         </div>
+        {replace && showReplace && (
+          <div className={styles.row}>
+            <VscodeTextfield
+              className={styles.searchInput}
+              value={replacement}
+              aria-label="置換後の文字列"
+              placeholder="置換"
+              role="textbox"
+              tabIndex={0}
+              onInput={(e) => setReplacement((e.target as HTMLInputElement).value)}
+              onKeyDown={handleReplaceKeyDown}
+            ></VscodeTextfield>
+            <VscodeButton
+              tabIndex={0}
+              secondary
+              onMouseDown={keepFocus}
+              onClick={() => runReplace(replace.onReplace)}
+              disabled={!searchText || !isMatching}
+            >
+              置換
+            </VscodeButton>
+            <VscodeButton
+              tabIndex={0}
+              secondary
+              onMouseDown={keepFocus}
+              onClick={() => runReplace(replace.onReplaceAll)}
+              disabled={!searchText || !isMatching}
+            >
+              すべて置換
+            </VscodeButton>
+          </div>
+        )}
       </div>
     </div>
   );

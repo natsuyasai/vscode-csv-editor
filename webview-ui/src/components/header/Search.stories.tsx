@@ -176,3 +176,44 @@ export const MatchOptions: Story = {
     );
   },
 };
+
+export const Replace: Story = {
+  name: "置換欄",
+  args: {
+    incremental: true,
+    isMatching: true,
+    machedCount: 2,
+    replace: { onReplace: fn(), onReplaceAll: fn() },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const search = await inputOf(canvasElement, "検索語");
+    await expect(host(canvasElement, "置換後の文字列")).toBeNull();
+    await userEvent.type(search, "abc");
+    await waitFor(() => expect(args.onSearch).toHaveBeenCalled());
+
+    await userEvent.keyboard("{Control>}h{/Control}");
+    const replacement = await inputOf(canvasElement, "置換後の文字列");
+    await userEvent.type(replacement, "xyz{Enter}");
+    await expect(args.replace?.onReplace).toHaveBeenLastCalledWith("xyz");
+    await userEvent.click(canvas.getByRole("button", { name: "置換" }));
+    await expect(args.replace?.onReplace).toHaveBeenCalledTimes(2);
+    await userEvent.click(canvas.getByRole("button", { name: "すべて置換" }));
+    await expect(args.replace?.onReplaceAll).toHaveBeenLastCalledWith("xyz");
+
+    await userEvent.click(canvas.getByRole("button", { name: "置換欄の表示切り替え" }));
+    await expect(host(canvasElement, "置換後の文字列")).toBeNull();
+  },
+};
+
+export const ReplaceOpened: Story = {
+  name: "置換欄を開いた状態",
+  args: {
+    isMatching: true,
+    machedCount: 12,
+    searchedSelectedItemIdx: 3,
+    options: DEFAULT_SEARCH_OPTIONS,
+    onOptionsChange: fn(),
+    replace: { onReplace: fn(), onReplaceAll: fn(), defaultOpen: true },
+  },
+};

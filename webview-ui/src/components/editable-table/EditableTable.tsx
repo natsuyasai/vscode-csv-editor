@@ -502,9 +502,10 @@ export const EditableTable: FC<EditableTableProps> = ({
   // 検索対象は表示中（ソート・フィルター後）の行
   const searchTargetRows = useMemo(() => viewRows.map((row) => row.original), [viewRows]);
 
-  // 検索機能
+  // 検索・置換機能
   const {
     searchOpen,
+    replaceRequested,
     options: searchMatchOptions,
     setOptions: setSearchMatchOptions,
     matchedItemPositions,
@@ -514,6 +515,8 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleSearch,
     handleNextSearch,
     handlePreviousSearch,
+    handleReplace,
+    handleReplaceAll,
     handleCloseSearch,
     openSearch,
   } = useTableSearch(searchTargetRows, scrollToViewRow, {
@@ -527,6 +530,14 @@ export const EditableTable: FC<EditableTableProps> = ({
       } else {
         setFocusedCell((cell) => cell && { ...cell });
       }
+    },
+    onReplaceCells: (cells) => {
+      _updateCells(
+        cells.flatMap((cell) => {
+          const rowIdx = viewToDataIndex(cell.rowIdx);
+          return rowIdx === undefined ? [] : [{ ...cell, rowIdx }];
+        })
+      );
     },
   });
   searchHighlightRef.current = getSearchHighlight;
@@ -647,9 +658,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCloseColumnContextMenu,
   ]);
 
-  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/X/V、Delete）
+  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+H、Ctrl/Cmd+C/X/V、Delete）
   // 入力欄(セル編集・検索・フィルター・ヘッダー編集)では標準のテキスト操作を優先する。
-  // 検索(Ctrl/Cmd+F)は入力中でも動作させる。開いた後の操作は Search が処理する。
+  // 検索(Ctrl/Cmd+F)と置換(Ctrl/Cmd+H)は入力中でも動作させる。開いた後の操作は Search が処理する。
   // Ctrl/Cmd+Shift+D/I/B/L/R の操作対象。
   // 行: 行番号で選択した行 > フォーカス中セルの行(表示位置→データ位置に変換)
   // 列: 列ヘッダーで選択した列 > フォーカス中セルの列
@@ -753,6 +764,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         handler: () => redo(),
       },
       { key: "f", mod: true, preventDefault: true, handler: () => openSearch() },
+      { key: "h", mod: true, preventDefault: true, handler: () => openSearch(true) },
       // フィルター行の切り替えは入力中でも動作させる(テキスト編集の標準動作と衝突しない)
       { key: "h", mod: true, shift: true, preventDefault: true, handler: handleToggleFilters },
       {
@@ -1145,6 +1157,11 @@ export const EditableTable: FC<EditableTableProps> = ({
               statusText: searchStatusMessage,
               options: searchMatchOptions,
               onOptionsChange: setSearchMatchOptions,
+              replace: {
+                onReplace: handleReplace,
+                onReplaceAll: handleReplaceAll,
+                defaultOpen: replaceRequested,
+              },
               isMatching: matchedItemPositions.length > 0,
               machedCount: matchedItemPositions.length,
               searchedSelectedItemIdx: searchedSelectedItemIdx,

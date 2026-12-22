@@ -29,10 +29,18 @@ vi.mock("@vscode-elements/react-elements", async () => {
   };
 });
 vi.mock("../header/Header", () => ({
-  Header: () => <div />,
+  Header: (p: { onUndo: () => void; onToggleFilters?: () => void }) => (
+    <div>
+      <button onClick={p.onUndo}>undo</button>
+      <button onClick={p.onToggleFilters}>toggle filters</button>
+    </div>
+  ),
 }));
 
 const feature = await loadFeature("./EditableTable.search.feature");
+
+/** .feature 中の "a,b\n1,2" 形式（\n はバックスラッシュ文字のまま）にする */
+const toCsvText = (csv: string[][]) => csv.map((row) => row.join(",")).join("\\n");
 
 const FRUITS = [
   ["fruit", "note"],
@@ -97,6 +105,7 @@ const pressInSearch = (key: string, init: KeyboardEventInit = {}) => {
   fireEvent.keyDown(searchbox(), { key, ...init });
 };
 
+const replaceInput = () => screen.getByRole("textbox", { name: "置換後の文字列" });
 const clickButton = (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
 };
@@ -260,5 +269,104 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Then("<件数>個のセルが強調されている", () => {
       expect(highlighted()).toHaveLength(Number(vars["件数"]));
     });
+  });
+
+  Scenario("Ctrl+H で置換欄を開き、1件ずつ置換して次へ進む", ({ Given, When, Then, And }) => {
+    Given('"banana" のセルを選んでいる', () => selectCell("banana"));
+    When("セルで Ctrl+H を押す", async () => {
+      fireEvent.keyDown(cellByText("banana"), { key: "h", ctrlKey: true });
+      await waitFor(() => expect(document.activeElement).toBe(searchbox()));
+    });
+    And('検索欄に "apple" と入力する', () => typeQuery("apple"));
+    And('"kiwi" に置換する', () => {
+      fireEvent.input(replaceInput(), { target: { value: "kiwi" } });
+      clickButton("置換");
+    });
+    Then(
+      '表の内容は "fruit,note\\napple,red\\nbanana,kiwi juice\\npineapple,apple\\ncherry,dark" である',
+      () => {
+        expect(toCsvText(recorder.csv)).toBe(
+          "fruit,note\\napple,red\\nbanana,kiwi juice\\npineapple,apple\\ncherry,dark"
+        );
+      }
+    );
+    And('現在の一致は "pineapple" のセルである', () => {
+      expect(currentMatchText()).toBe("pineapple");
+    });
+  });
+
+  Scenario("置換欄は開閉ボタンでも表示できる", ({ Given, When, Then }) => {
+    Given('検索欄を開いて "apple" と入力している', () => openSearch("apple"));
+    When('"置換欄の表示切り替え" を押す', () => clickButton("置換欄の表示切り替え"));
+    Then("置換後の文字列の入力欄がある", () => {
+      expect(replaceInput()).toBeInTheDocument();
+    });
+  });
+
+  const replaceAll = (replacement: string) => {
+    if (!screen.queryByRole("textbox", { name: "置換後の文字列" })) {
+      clickButton("置換欄の表示切り替え");
+    }
+    fireEvent.input(replaceInput(), { target: { value: replacement } });
+    clickButton("すべて置換");
+  };
+
+  Scenario("すべて置換は件数を表示し、1回の元に戻すで戻る", ({ Given, When, Then, And }) => {
+    Given('検索欄を開いて "apple" と入力している', () => openSearch("apple"));
+    When('"kiwi" にすべて置換する', () => replaceAll("kiwi"));
+    Then(
+      '表の内容は "fruit,note\\nkiwi,red\\nbanana,kiwi juice\\npinekiwi,kiwi\\ncherry,dark" である',
+      () => {
+        expect(toCsvText(recorder.csv)).toBe(
+          "fruit,note\\nkiwi,red\\nbanana,kiwi juice\\npinekiwi,kiwi\\ncherry,dark"
+        );
+      }
+    );
+    And('"4件のセルを置換しました" と表示される', () => {
+      expect(screen.getByRole("status")).toHaveTextContent("4件のセルを置換しました");
+    });
+    When("元に戻すを1回押す", () => clickButton("undo"));
+    Then(
+      '表の内容は "fruit,note\\napple,red\\nbanana,Apple juice\\npineapple,apple\\ncherry,dark" である',
+      () => {
+        expect(toCsvText(recorder.csv)).toBe(toCsvText(FRUITS));
+      }
+    );
+  });
+
+  Scenario("検索語と置換文字列は文字どおりに扱う", ({ Given, When, Then, And }) => {
+    Given('検索欄を開いて "." と入力している', () => openSearch("."));
+    Then('"見つかりません" と表示される', () => {
+      expect(screen.getByRole("status")).toHaveTextContent("見つかりません");
+    });
+    When('検索欄に "red" と入力する', () => typeQuery("red"));
+    And('"$&$1" にすべて置換する', () => replaceAll("$&$1"));
+    Then(
+      '表の内容は "fruit,note\\napple,$&$1\\nbanana,Apple juice\\npineapple,apple\\ncherry,dark" である',
+      () => {
+        expect(toCsvText(recorder.csv)).toBe(
+          "fruit,note\\napple,$&$1\\nbanana,Apple juice\\npineapple,apple\\ncherry,dark"
+        );
+      }
+    );
+  });
+
+  Scenario("フィルター中のすべて置換は表示中の行だけが対象になる", ({ Given, When, Then, And }) => {
+    Given('1列目を "banana" で絞り込んでいる', () => {
+      clickButton("toggle filters");
+      fireEvent.change(screen.getAllByPlaceholderText("フィルター...")[0], {
+        target: { value: "banana" },
+      });
+    });
+    When('検索欄を開いて "apple" と入力する', () => openSearch("apple"));
+    And('"kiwi" にすべて置換する', () => replaceAll("kiwi"));
+    Then(
+      '表の内容は "fruit,note\\napple,red\\nbanana,kiwi juice\\npineapple,apple\\ncherry,dark" である',
+      () => {
+        expect(toCsvText(recorder.csv)).toBe(
+          "fruit,note\\napple,red\\nbanana,kiwi juice\\npineapple,apple\\ncherry,dark"
+        );
+      }
+    );
   });
 });

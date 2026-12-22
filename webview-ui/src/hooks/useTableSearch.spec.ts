@@ -302,4 +302,46 @@ describe("useTableSearch", () => {
       ]);
     });
   });
+
+  describe("置換", () => {
+    it("置換すると現在の一致のセルだけを置き換え、次の一致へ移る", () => {
+      const onReplaceCells = vi.fn();
+      const { result } = renderSearch(rowsWithIds(), { onReplaceCells });
+      act(() => result.current.handleSearch("hit"));
+      act(() => result.current.handleReplace("hit!"));
+      expect(onReplaceCells).toHaveBeenLastCalledWith([{ rowIdx: 0, colIdx: 0, value: "hit!" }]);
+      expect(current(result)).toEqual({ rowIdx: 1, colIdx: 1 });
+      expect(mockScrollToRow).toHaveBeenLastCalledWith(1);
+    });
+
+    it("すべて置換すると1回でまとめて通知し、件数を表示する", () => {
+      const onReplaceCells = vi.fn();
+      const { result } = renderSearch(rowsWithIds(), { onReplaceCells });
+      act(() => result.current.handleSearch("hit"));
+      act(() => result.current.handleReplaceAll("ok"));
+      expect(onReplaceCells).toHaveBeenCalledTimes(1);
+      expect(onReplaceCells).toHaveBeenLastCalledWith([
+        { rowIdx: 0, colIdx: 0, value: "ok" },
+        { rowIdx: 1, colIdx: 1, value: "ok" },
+        { rowIdx: 2, colIdx: 0, value: "ok" },
+      ]);
+      expect(result.current.statusMessage).toBe("3件のセルを置換しました");
+    });
+
+    it("一致が無ければ置換しない", () => {
+      const onReplaceCells = vi.fn();
+      const { result } = renderSearch(rowsWithIds(), { onReplaceCells });
+      act(() => result.current.handleSearch("zzz"));
+      act(() => result.current.handleReplace("ok"));
+      act(() => result.current.handleReplaceAll("ok"));
+      expect(onReplaceCells).not.toHaveBeenCalled();
+    });
+
+    it("置換欄付きで開くかを指定できる", () => {
+      const { result } = renderSearch(rowsWithIds());
+      act(() => result.current.openSearch(true));
+      expect(result.current.searchOpen).toBe(true);
+      expect(result.current.replaceRequested).toBe(true);
+    });
+  });
 });

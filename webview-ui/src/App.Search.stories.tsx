@@ -82,6 +82,29 @@ export const KeepFocusInSearch: Story = {
   },
 };
 
+export const ReplaceAllAndUndo: Story = {
+  name: "Ctrl+H ですべて置換して元に戻す",
+  play: async ({ canvasElement }) => {
+    await loadTable(canvasElement);
+    await userEvent.click(cellByText(canvasElement, "Alice"));
+    await userEvent.keyboard("{Control>}h{/Control}");
+    const search = await inputOf("検索語");
+    await waitFor(() => expect(document.activeElement).toBe(textfield("検索語")));
+    await userEvent.type(search, "Engineer");
+    const replacement = await inputOf("置換後の文字列");
+    const body = within(document.body);
+    await waitFor(() => expect(body.getByRole("status")).toHaveTextContent("1件中1件目"));
+    await userEvent.type(replacement, "SRE");
+    await userEvent.click(body.getByRole("button", { name: "すべて置換" }));
+    await expect(cellByText(canvasElement, "SRE")).toBeVisible();
+    await expect(body.getByRole("status")).toHaveTextContent("1件のセルを置換しました");
+
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(cellByText(canvasElement, "Engineer")).toBeVisible());
+  },
+};
+
 /** 3行目と200行目だけが "needle" を含む表 */
 const longCsv = () =>
   [

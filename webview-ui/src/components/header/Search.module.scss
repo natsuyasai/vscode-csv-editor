@@ -10,6 +10,10 @@
   background-color: var(--vscode-settings-textInputBackground, #313131);
 }
 
+.expandButton {
+  align-self: stretch;
+}
+
 .rows {
   display: flex;
   flex-direction: column;

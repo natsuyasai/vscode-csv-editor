@@ -1,5 +1,5 @@
 # language: ja
-機能: 表の検索
+機能: 表の検索と置換
 
   背景:
     前提 果物の表を開いている
@@ -82,3 +82,37 @@
       | 切り替え               | 件数 |
       | 大文字と小文字を区別   | 3    |
       | セル全体が一致         | 2    |
+
+  シナリオ: Ctrl+H で置換欄を開き、1件ずつ置換して次へ進む
+    前提 "banana" のセルを選んでいる
+    もし セルで Ctrl+H を押す
+    かつ 検索欄に "apple" と入力する
+    かつ "kiwi" に置換する
+    ならば 表の内容は "fruit,note\napple,red\nbanana,kiwi juice\npineapple,apple\ncherry,dark" である
+    かつ 現在の一致は "pineapple" のセルである
+
+  シナリオ: 置換欄は開閉ボタンでも表示できる
+    前提 検索欄を開いて "apple" と入力している
+    もし "置換欄の表示切り替え" を押す
+    ならば 置換後の文字列の入力欄がある
+
+  シナリオ: すべて置換は件数を表示し、1回の元に戻すで戻る
+    前提 検索欄を開いて "apple" と入力している
+    もし "kiwi" にすべて置換する
+    ならば 表の内容は "fruit,note\nkiwi,red\nbanana,kiwi juice\npinekiwi,kiwi\ncherry,dark" である
+    かつ "4件のセルを置換しました" と表示される
+    もし 元に戻すを1回押す
+    ならば 表の内容は "fruit,note\napple,red\nbanana,Apple juice\npineapple,apple\ncherry,dark" である
+
+  シナリオ: 検索語と置換文字列は文字どおりに扱う
+    前提 検索欄を開いて "." と入力している
+    ならば "見つかりません" と表示される
+    もし 検索欄に "red" と入力する
+    かつ "$&$1" にすべて置換する
+    ならば 表の内容は "fruit,note\napple,$&$1\nbanana,Apple juice\npineapple,apple\ncherry,dark" である
+
+  シナリオ: フィルター中のすべて置換は表示中の行だけが対象になる
+    前提 1列目を "banana" で絞り込んでいる
+    もし 検索欄を開いて "apple" と入力する
+    かつ "kiwi" にすべて置換する
+    ならば 表の内容は "fruit,note\napple,red\nbanana,kiwi juice\npineapple,apple\ncherry,dark" である
