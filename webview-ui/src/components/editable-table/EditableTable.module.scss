@@ -11,6 +11,11 @@
   flex-shrink: 0;
 }
 
+// ツールバーと表の区切り線
+.divider {
+  margin: 4px 0;
+}
+
 // テーブルラッパー（残りの高さ全部）
 .tableWrapper {
   flex: 1;

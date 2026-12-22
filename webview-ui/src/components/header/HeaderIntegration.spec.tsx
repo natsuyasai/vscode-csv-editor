@@ -68,16 +68,16 @@ describe("Header Integration Test (Real Store)", () => {
     render(<Header {...mockProps} />);
 
     // CellAlignmentControlsは表示されていない
-    expect(screen.queryByText("Vertical:")).not.toBeInTheDocument();
-    expect(screen.queryByText("Horizontal:")).not.toBeInTheDocument();
+    expect(screen.queryByText("縦:")).not.toBeInTheDocument();
+    expect(screen.queryByText("横:")).not.toBeInTheDocument();
 
     // 並び替えモードボタンをクリック
     const alignmentModeButton = screen.getByRole("button", { name: "toggle alignment mode" });
     fireEvent.click(alignmentModeButton);
 
     // CellAlignmentControlsが表示される
-    expect(screen.getByText("Vertical:")).toBeInTheDocument();
-    expect(screen.getByText("Horizontal:")).toBeInTheDocument();
+    expect(screen.getByText("縦:")).toBeInTheDocument();
+    expect(screen.getByText("横:")).toBeInTheDocument();
   });
 
   it("並び替えモード有効化→無効化でCellAlignmentControlsが表示→非表示になる", () => {
@@ -86,15 +86,15 @@ describe("Header Integration Test (Real Store)", () => {
     const alignmentModeButton = screen.getByRole("button", { name: "toggle alignment mode" });
 
     // 初期状態: CellAlignmentControlsは表示されていない
-    expect(screen.queryByText("Vertical:")).not.toBeInTheDocument();
+    expect(screen.queryByText("縦:")).not.toBeInTheDocument();
 
     // 並び替えモードを有効化
     fireEvent.click(alignmentModeButton);
-    expect(screen.getByText("Vertical:")).toBeInTheDocument();
+    expect(screen.getByText("縦:")).toBeInTheDocument();
 
     // 並び替えモードを無効化
     fireEvent.click(alignmentModeButton);
-    expect(screen.queryByText("Vertical:")).not.toBeInTheDocument();
+    expect(screen.queryByText("縦:")).not.toBeInTheDocument();
   });
 
   it("selectedColumnKeyがnullの場合、並び替えモード有効でもCellAlignmentControlsは表示されない", () => {
@@ -105,7 +105,7 @@ describe("Header Integration Test (Real Store)", () => {
     fireEvent.click(alignmentModeButton);
 
     // CellAlignmentControlsは表示されない
-    expect(screen.queryByText("Vertical:")).not.toBeInTheDocument();
-    expect(screen.queryByText("Horizontal:")).not.toBeInTheDocument();
+    expect(screen.queryByText("縦:")).not.toBeInTheDocument();
+    expect(screen.queryByText("横:")).not.toBeInTheDocument();
   });
 });
