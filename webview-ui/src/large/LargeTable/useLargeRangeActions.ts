@@ -2,7 +2,7 @@ import { MAX_RANGE_CELLS, type LargeOp, type LargeRange } from "@message/largeMe
 import { useRef } from "react";
 import { parseTsv, toTsv } from "../../utilities/tsv";
 import type { FetchedRows, RowSource } from "../rowSource/RowSource";
-import type { CellPosition } from "./cellNavigation";
+import { HEADER_ROW, type CellPosition } from "./cellNavigation";
 import {
   buildAppendOp,
   buildClearOps,
@@ -14,11 +14,12 @@ import {
   clearLimitMessage,
   copyLimitMessage,
   cutLimitMessage,
+  deleteRowsLimitMessage,
   pasteLimitMessage,
   TRUNCATED_COLUMNS_MESSAGE,
 } from "./largeLimits";
 import { clampRange, rangeCellCount } from "./largeSelection";
-import { isTextEntry } from "./useLargeTableEditing";
+import { isTextEntry } from "./textEntry";
 
 /** コピー・貼り付けに使うクリップボード（既定は navigator.clipboard。Story・テストで差し替える） */
 export type LargeTableClipboard = Pick<Clipboard, "readText" | "writeText">;
@@ -31,6 +32,8 @@ export interface UseLargeRangeActionsOptions {
   selection: LargeRange | null;
   /** 貼り付けた範囲を選択する（from が起点、to が選択中のセル） */
   selectRange: (from: CellPosition, to: CellPosition) => void;
+  /** 削除した位置のセルを選択する */
+  select: (cell: CellPosition) => void;
   /** 貼り付けで追加する行の負のハンドルを採番する */
   allocateHandle: () => number;
   clipboard?: LargeTableClipboard;
@@ -41,7 +44,7 @@ export interface UseLargeRangeActionsOptions {
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * 大容量モードの表の、選択した範囲への操作（コピー・切り取り・貼り付け・消去）。
+ * 大容量モードの表の、選択した範囲への操作（コピー・切り取り・貼り付け・消去・行の削除）。
  * クリップボードの形式は通常モードと同じ TSV（utilities/tsv.ts）。
  * - コピー: 選択した範囲を表示順の位置で RowSource.getRange に要求し（拡張機能が読む）、TSV にしてクリップボードへ書く
  * - 切り取り: 対象の行を取り寄せてクリップボードへ書き、書けたら取り寄せた行のセルを空にする
@@ -58,6 +61,7 @@ export function useLargeRangeActions({
   editable,
   selection,
   selectRange,
+  select,
   allocateHandle,
   clipboard,
   onNotice,
@@ -170,6 +174,29 @@ export function useLargeRangeActions({
     return true;
   };
 
+  /** 表示位置 [startRow, endRow) の行を1回の編集で削除し、削除した位置の col 列を選択する */
+  const deleteRows = (startRow: number, endRow: number, col: number): void => {
+    const access = rowAccess();
+    if (!access) {
+      return;
+    }
+    const count = (endRow - startRow) * source.header.length;
+    if (count > MAX_RANGE_CELLS) {
+      notify(deleteRowsLimitMessage(count));
+      return;
+    }
+    notify(null);
+    runExclusive("行を削除できませんでした", async () => {
+      const target = await access.fetchRows(startRow, endRow);
+      if (target.handles.length === 0) {
+        return;
+      }
+      applyIfAny(access.applyOps, [{ type: "deleteRows", handles: target.handles }], target);
+      const rowCount = source.rowCount;
+      select({ row: rowCount === 0 ? HEADER_ROW : Math.min(startRow, rowCount - 1), col });
+    });
+  };
+
   /** 貼り付けを始めたら true（編集できない・範囲が無いなら false） */
   const paste = (): boolean => {
     const range = clampRange(selection, bounds());
@@ -234,5 +261,5 @@ export function useLargeRangeActions({
     return handled;
   };
 
-  return { clear, handleClipboardKey };
+  return { clear, deleteRows, handleClipboardKey };
 }

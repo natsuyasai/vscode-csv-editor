@@ -12,6 +12,14 @@
 // テーブル（列幅は固定）
 .table {
   display: block;
+  // 表計算と同じく、ドラッグや Shift+クリックで文字列を選択しない（編集欄の中は選択できる）
+  user-select: none;
+
+  input,
+  textarea {
+    user-select: text;
+  }
+
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -61,6 +69,7 @@
 // 行番号セル
 .indexCell {
   display: flex;
+  cursor: pointer;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
@@ -69,6 +78,21 @@
   font-weight: normal;
   color: var(--vscode-editorLineNumber-foreground);
   border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+// 選択中のセルがある行・列の見出し
+.headerCell[data-active="true"],
+.indexCell[data-active="true"] {
+  background-color: var(--vscode-list-inactiveSelectionBackground);
+  color: var(--vscode-editor-foreground);
+  font-weight: bold;
+}
+
+// 行・列の全体を選択している見出し
+.headerCell[aria-selected="true"][data-active="true"],
+.indexCell[aria-selected="true"] {
+  background-color: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
 }
 
 // データセル

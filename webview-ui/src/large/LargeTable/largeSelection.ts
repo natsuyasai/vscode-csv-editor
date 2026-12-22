@@ -28,6 +28,46 @@ export function selectionRange(
   };
 }
 
+/** 起点の行から選択中のセルの行までの、すべての列の範囲。行か列が無ければ null */
+export function rowsRange(
+  anchor: CellPosition | null,
+  focus: CellPosition | null,
+  { colCount }: GridBounds
+): LargeRange | null {
+  if (
+    !anchor ||
+    !focus ||
+    colCount === 0 ||
+    anchor.row === HEADER_ROW ||
+    focus.row === HEADER_ROW
+  ) {
+    return null;
+  }
+  return {
+    startRow: Math.min(anchor.row, focus.row),
+    endRow: Math.max(anchor.row, focus.row) + 1,
+    startCol: 0,
+    endCol: colCount,
+  };
+}
+
+/** 起点の列から選択中の列までの、すべてのデータ行の範囲。データ行が無ければ null */
+export function columnsRange(
+  anchor: CellPosition | null,
+  focus: CellPosition | null,
+  { rowCount }: GridBounds
+): LargeRange | null {
+  if (!anchor || !focus || rowCount === 0) {
+    return null;
+  }
+  return {
+    startRow: 0,
+    endRow: rowCount,
+    startCol: Math.min(anchor.col, focus.col),
+    endCol: Math.max(anchor.col, focus.col) + 1,
+  };
+}
+
 /** 表全体の範囲。データ行か列が無ければ null */
 export const wholeRange = ({ rowCount, colCount }: GridBounds): LargeRange | null =>
   rowCount > 0 && colCount > 0

@@ -358,6 +358,45 @@ export const JumpKeysMillion: Story = {
   },
 };
 
+export const SelectRowsAndColumns: Story = {
+  name: "行番号・列ヘッダーで行・列を選択し、複数の行をまとめて削除",
+  args: { source: editableRows(), theme: "light" },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const source = args.source as RecordingRowSource;
+    const nameHeader = canvas.getByRole("columnheader", { name: "name" });
+
+    // 編集中に行番号をクリックすると、編集を確定して行を選択し、行の先頭のセルにフォーカスする
+    await userEvent.dblClick(cellAt(canvasElement, 1, 1));
+    await userEvent.type(canvas.getByRole("textbox", { name: "セルの編集" }), "!");
+    await userEvent.click(canvas.getByRole("rowheader", { name: "2" }));
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveFocus());
+    await expect(source.applied).toEqual([
+      { type: "setRow", handle: 1, row: ["1", "Alice!", "Tokyo", "first"] },
+    ]);
+    await expect(cellAt(canvasElement, 2, 3)).toHaveAttribute("aria-selected", "true");
+
+    // 列ヘッダーのクリックで列全体を選択し、ヘッダーから F2 で列名を編集できる
+    await userEvent.click(nameHeader);
+    await waitFor(() => expect(nameHeader).toHaveFocus());
+    await expect(cellAt(canvasElement, 3, 1)).toHaveAttribute("aria-selected", "true");
+    await expect(cellAt(canvasElement, 3, 2)).toHaveAttribute("aria-selected", "false");
+    await userEvent.keyboard("{F2}");
+    await expect(canvas.getByRole("textbox", { name: "列名の編集" })).toHaveValue("name");
+    await userEvent.keyboard("{Escape}");
+
+    // 複数の行を選択して右クリックの Delete Row
+    await userEvent.click(canvas.getByRole("rowheader", { name: "1" }));
+    const user = userEvent.setup();
+    await user.keyboard("{Shift>}");
+    await user.click(canvas.getByRole("rowheader", { name: "2" }));
+    await user.keyboard("{/Shift}");
+    await selectRowMenu(canvasElement, 2, "deleteRow");
+    await expect(source.batches.at(-1)).toEqual([{ type: "deleteRows", handles: [1, 2] }]);
+    await waitFor(() => expect(cellAt(canvasElement, 1, 1)).toHaveTextContent("Carol"));
+  },
+};
+
 /** 書き込んだ内容を持つだけのクリップボード（Story の実行環境ではクリップボードの権限が無いため） */
 class MemoryClipboard implements LargeTableClipboard {
   text = "";

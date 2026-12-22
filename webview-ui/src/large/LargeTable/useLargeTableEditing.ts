@@ -6,7 +6,8 @@ import type { RowSource } from "../rowSource/RowSource";
 import { HEADER_ROW, moveCell, navigateCell, type CellPosition } from "./cellNavigation";
 import type { CommitMove } from "./LargeCellEditor";
 import { deleteRowOp, insertRowOp, setCellOp, setHeaderOp } from "./largeEditOps";
-import { extendCell, rangeCellCount } from "./largeSelection";
+import { extendCell, isInRange, rangeCellCount } from "./largeSelection";
+import { isTextEntry } from "./textEntry";
 import type { LargeSelection } from "./useLargeSelection";
 
 /** 編集中のセル（row が HEADER_ROW ならヘッダー） */
@@ -33,6 +34,8 @@ export interface UseLargeTableEditingOptions {
   pageRows: number;
   /** 選択している範囲をまとめて空にする（useLargeRangeActions）。できなければ false */
   clearSelection: () => boolean;
+  /** 表示位置 [startRow, endRow) の行をまとめて削除する（useLargeRangeActions） */
+  deleteRows: (startRow: number, endRow: number, col: number) => void;
 }
 
 /** 行のメニューを開いた位置（itemIdx は行の表示位置） */
@@ -54,9 +57,6 @@ const ROW_SHORTCUTS: Record<string, RowAction> = {
   d: "deleteRow",
 };
 
-export const isTextEntry = (target: EventTarget) =>
-  target instanceof HTMLElement && (target.tagName === "TEXTAREA" || target.tagName === "INPUT");
-
 /**
  * 大容量モードの表の編集・行の挿入/削除の状態と操作、キー操作。
  * 通常モードの EditableCell は CSV 配列（string[][]）と TanStack に依存するため使わず、
@@ -73,8 +73,9 @@ export function useLargeTableEditing({
   allocateHandle,
   pageRows,
   clearSelection,
+  deleteRows,
 }: UseLargeTableEditingOptions) {
-  const { focusedCell, setFocusedCell, focusRequestRef, select, selectAll } = cursor;
+  const { focusedCell, setFocusedCell, focusRequestRef, select, selectAll, extendTo } = cursor;
   const [editing, setEditingState] = useState<EditingCell | null>(null);
   // 確定・キャンセルが同じ編集に2回働かないよう（Enter の後のフォーカス喪失など）同期的に参照する
   const editingRef = useRef<EditingCell | null>(null);
@@ -208,12 +209,32 @@ export function useLargeTableEditing({
     }
   }, [editable, setEditing]);
 
+  /**
+   * row を含んで複数の行を選択していれば、その範囲。列の全体を選択しているときは行の選択とみなさない
+   * （全行が対象になってしまうため）
+   */
+  const selectedRows = (row: number) => {
+    const range = cursor.selection;
+    return cursor.kind !== "columns" &&
+      range &&
+      range.endRow - range.startRow > 1 &&
+      row >= range.startRow &&
+      row < range.endRow
+      ? range
+      : null;
+  };
+
   const runRowAction = (action: RowAction, row: number) => {
     if (!editable) {
       return;
     }
     const col = focusedCell?.col ?? 0;
     if (action === "deleteRow") {
+      const range = selectedRows(row);
+      if (range) {
+        deleteRows(range.startRow, range.endRow, col);
+        return;
+      }
       const op = deleteRowOp(source, row);
       if (!op) {
         return;
@@ -241,6 +262,12 @@ export function useLargeTableEditing({
     runRowAction(action, cell.row);
   };
 
+  /** Shift+矢印で範囲を広げる先（列の全体を選択しているときは、ヘッダーの上で左右に動かす） */
+  const shiftArrowTarget = (cell: CellPosition, key: string) =>
+    cursor.kind === "columns" && key.startsWith("Arrow")
+      ? moveCell(cell, key, false, bounds())
+      : extendCell(cell, key, bounds());
+
   /** 選択の移動・全選択のキーを処理したら true */
   const handleNavigationKey = (e: React.KeyboardEvent, cell: CellPosition): boolean => {
     const mod = e.ctrlKey || e.metaKey;
@@ -249,13 +276,19 @@ export function useLargeTableEditing({
       selectAll();
       return true;
     }
-    const target = navigateCell(cell, e.key, { mod, pageRows }, bounds());
-    if (target) {
-      e.preventDefault();
-      select(target, true, e.shiftKey);
-      return true;
+    const target =
+      navigateCell(cell, e.key, { mod, pageRows }, bounds()) ??
+      (e.shiftKey && !mod ? shiftArrowTarget(cell, e.key) : null);
+    if (!target) {
+      return false;
     }
-    return false;
+    e.preventDefault();
+    if (e.shiftKey) {
+      extendTo(target);
+    } else {
+      select(target);
+    }
+    return true;
   };
 
   /** 表（grid）の keydown。編集欄のキーは編集欄が処理する */
@@ -270,14 +303,6 @@ export function useLargeTableEditing({
     if (e.ctrlKey || e.metaKey) {
       handleRowShortcut(e, cell);
       return;
-    }
-    if (e.shiftKey) {
-      const extended = extendCell(cell, e.key, bounds());
-      if (extended) {
-        e.preventDefault();
-        select(extended, true, true);
-        return;
-      }
     }
     const moved = moveCell(cell, e.key, e.shiftKey, bounds());
     if (moved) {
@@ -306,7 +331,9 @@ export function useLargeTableEditing({
         return;
       case "Delete": {
         e.preventDefault();
-        if (cursor.selection && rangeCellCount(cursor.selection) > 1) {
+        // 列の全体を選択しているときは、1行でも列名ではなく値を消す
+        const range = cursor.selection;
+        if (cursor.kind === "columns" || (range && rangeCellCount(range) > 1)) {
           clearSelection();
           return;
         }
@@ -323,13 +350,20 @@ export function useLargeTableEditing({
     }
   };
 
-  /** 行番号・セルの右クリックで行のメニューを開く */
+  /** 行番号・セルの右クリックで行のメニューを開く（選択の中で開いたら選択を変えない） */
   const openRowMenu = (e: React.MouseEvent, row: number, col?: number) => {
     if (!editable || source.getHandle(row) === undefined) {
       return;
     }
     e.preventDefault();
-    select({ row, col: col ?? focusedCell?.col ?? 0 });
+    if (col === undefined) {
+      // 行番号: 行を含む複数行の選択は残し、それ以外はその行を選択する
+      if (!selectedRows(row)) {
+        cursor.selectRows(row, row);
+      }
+    } else if (!isInRange(cursor.selection, row, col)) {
+      select({ row, col });
+    }
     rowMenu.setContextMenuProps({ itemIdx: row, top: e.clientY, left: e.clientX });
   };
 

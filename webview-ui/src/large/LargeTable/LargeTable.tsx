@@ -91,7 +91,8 @@ const sortIndicator = (sort: SortState | null, col: number) =>
  * - 行数×行高がブラウザの最大要素高を超える場合は、DOM 上の高さを上限に収め、
  *   スクロール位置を比例で変換する（scrollScaling.ts）。これで末尾行までスクロールバーで移動できる
  * - セルの選択（クリック・矢印キー・Tab）と矩形の範囲選択（ドラッグ・Shift+クリック・Shift+矢印キー）、
- *   セル・ヘッダーの編集、行の挿入・削除（行番号・セルの右クリックメニュー、Ctrl+Shift+I/B/D）。
+ *   行番号・列ヘッダーのクリックで行・列の全体を選択する（useLargeSelection.ts）。
+ * - セル・ヘッダーの編集、行の挿入・削除（行番号・セルの右クリックメニュー、Ctrl+Shift+I/B/D）。
  *   編集は source.applyOps に渡す（useLargeTableEditing.ts）。source が applyOps を持たない・readOnly のときは選択だけ
  * - 範囲の Ctrl+C / Ctrl+X / Ctrl+V / Delete（useLargeRangeActions.ts。10万セルまで。readOnly のときはコピーだけ）
  * - 列の挿入・削除、行・列のドラッグ&ドロップ、オートフィルは出さない（大容量モードでは使えない）
@@ -199,11 +200,13 @@ export function LargeTable({
   const nextHandle = () => (allocateHandle ? allocateHandle() : fallbackAllocator.next());
   const cursor = useLargeSelection({ rowCount, colCount: header.length });
   const { focusedCell, selection, select, selectRange, pressCell, enterCell } = cursor;
+  const { kind, pressRowHeader, pressColumnHeader } = cursor;
   const ranges = useLargeRangeActions({
     source,
     editable,
     selection,
     selectRange,
+    select,
     allocateHandle: nextHandle,
     clipboard,
     onNotice,
@@ -225,6 +228,7 @@ export function LargeTable({
     allocateHandle: nextHandle,
     pageRows: Math.max(1, Math.floor(viewportHeight / LARGE_ROW_HEIGHT)),
     clearSelection: ranges.clear,
+    deleteRows: ranges.deleteRows,
   });
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!ranges.handleClipboardKey(e, editing !== null)) {
@@ -304,6 +308,24 @@ export function LargeTable({
     ) : null;
   const isSelected = (row: number, col: number) =>
     isFocused(row, col) || isInRange(selection, row, col);
+  /** 行・列の全体を選択しているか（見出しの aria-selected） */
+  const isWholeRow = (row: number) =>
+    (kind === "rows" || kind === "all") &&
+    selection !== null &&
+    row >= selection.startRow &&
+    row < selection.endRow;
+  const isWholeColumn = (col: number) =>
+    (kind === "columns" || kind === "all") &&
+    selection !== null &&
+    col >= selection.startCol &&
+    col < selection.endCol;
+  /** 選択中のセルがある行・列か（見出しを強調表示する） */
+  const isActiveRow = (row: number) =>
+    selection !== null && row >= selection.startRow && row < selection.endRow;
+  const isActiveColumn = (col: number) =>
+    selection === null
+      ? focusedCell?.col === col
+      : col >= selection.startCol && col < selection.endCol;
   const cellClass = (row: number, col: number, base: string) =>
     [
       base,
@@ -360,13 +382,14 @@ export function LargeTable({
                 // ソートボタンを含めても列名がアクセシブルネームになるようにする
                 aria-label={query ? name : undefined}
                 aria-sort={query ? sortAttribute(query.sort, col) : undefined}
-                aria-selected={isFocused(HEADER_ROW, col)}
+                aria-selected={isFocused(HEADER_ROW, col) || isWholeColumn(col)}
+                data-active={isActiveColumn(col)}
                 tabIndex={isFocused(HEADER_ROW, col) ? 0 : -1}
                 data-cell={cellKey(HEADER_ROW, col)}
                 className={cellClass(HEADER_ROW, col, styles.headerCell)}
                 style={columnStyle}
                 title={name}
-                onMouseDown={(e) => pressCell(e, { row: HEADER_ROW, col })}
+                onMouseDown={(e) => pressColumnHeader(e, col)}
                 onDoubleClick={(e) => {
                   // ソートボタンの連打では編集を始めない
                   if (!(e.target instanceof Element && e.target.closest("button"))) {
@@ -433,8 +456,11 @@ export function LargeTable({
                 <th
                   scope="row"
                   role="rowheader"
+                  aria-selected={isWholeRow(item.index)}
+                  data-active={isActiveRow(item.index)}
                   className={styles.indexCell}
                   style={indexStyle}
+                  onMouseDown={(e) => pressRowHeader(e, item.index)}
                   onContextMenu={(e) => openRowMenu(e, item.index)}
                 >
                   {item.index + 1}

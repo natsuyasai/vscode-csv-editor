@@ -17,5 +17,7 @@ export const clearLimitMessage = (count: number) =>
   `${limitMessage("消せる", "選択", count)}。範囲を狭めてください`;
 export const TRUNCATED_COLUMNS_MESSAGE =
   "列は追加できないため、右端の列を超える分は貼り付けていません";
+export const deleteRowsLimitMessage = (count: number) =>
+  `${limitMessage("削除できる", "選択", count)}。範囲を狭めてください`;
 export const pasteLimitMessage = (count: number) =>
   limitMessage("貼り付けできる", "貼り付け", count);

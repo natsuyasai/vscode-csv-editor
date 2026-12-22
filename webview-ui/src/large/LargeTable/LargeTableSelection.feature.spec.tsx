@@ -7,6 +7,30 @@ import { GeneratedRowSource, RecordingRowSource } from "@/test-utils/largeRowSou
 import type { RowSource } from "../rowSource/RowSource";
 import { LargeTable, type LargeTableClipboard } from "./LargeTable";
 
+// VscodeContextMenu（Web Components）は jsdom で操作できないため、項目をボタンとして描く代わりのものにする
+vi.mock("@vscode-elements/react-elements", () => ({
+  VscodeContextMenu: ({
+    data,
+    onVscContextMenuSelect,
+  }: {
+    data: { label: string; value: string }[];
+    onVscContextMenuSelect: (event: { detail: { value: string } }) => void;
+  }) => (
+    <div role="menu">
+      {data.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          role="menuitem"
+          onClick={() => onVscContextMenuSelect({ detail: { value: item.value } })}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  ),
+}));
+
 const feature = await loadFeature("./LargeTableSelection.feature");
 
 /** jsdom にはレイアウトが無いため、表示領域の高さを固定する（仮想スクロールの範囲計算に使われる） */
@@ -75,6 +99,20 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     });
   };
   const showRows = (n: number) => show(new RecordingRowSource(HEADER, rowsOf(n)));
+  const batches = () => (source as RecordingRowSource).batches;
+  const rowHeader = (n: number) => screen.getByRole("rowheader", { name: String(n) });
+  const columnHeader = (name: string) => screen.getByRole("columnheader", { name });
+  /** 右クリック（mousedown は右ボタン）してメニューの項目を選ぶ */
+  const selectFromMenu = async (element: Element, label: string) => {
+    act(() => {
+      fireEvent.mouseDown(element, { button: 2 });
+      fireEvent.contextMenu(element);
+    });
+    act(() => {
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: label }));
+    });
+    await settle();
+  };
   const rowOf = (n: number) => {
     const row = screen.getByRole("rowheader", { name: String(n) }).closest("tr");
     if (!row) throw new Error(`${String(n)}行目が無い`);
@@ -222,4 +260,210 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       });
     }
   );
+
+  Scenario(
+    "行番号をクリックすると行全体を選択し、Shift+クリックで広げる",
+    ({ Given, When, Then }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When("2行目の行番号をクリックする", () => {
+        clickCell(rowHeader(2));
+      });
+      Then("2行目のすべての列が選択され、2行目の「id」列のセルがフォーカスされる", () => {
+        expect(selectedCells()).toEqual(renderedCells(2, 2, HEADER));
+        expect(cellOf(2, "id")).toHaveFocus();
+        expect(rowHeader(2)).toHaveAttribute("aria-selected", "true");
+      });
+      When("4行目の行番号を Shift を押しながらクリックする", () => {
+        clickCell(rowHeader(4), { shiftKey: true });
+      });
+      Then("2行目から4行目のすべての列が選択される", () => {
+        expect(selectedCells()).toEqual(renderedCells(2, 4, HEADER));
+      });
+      When("Shift+上矢印と Shift+右矢印を押す", async () => {
+        await press("ArrowUp", { shiftKey: true });
+        await press("ArrowRight", { shiftKey: true });
+      });
+      Then("2行目から3行目のすべての列が選択される", () => {
+        expect(selectedCells()).toEqual(renderedCells(2, 3, HEADER));
+      });
+    }
+  );
+
+  Scenario(
+    "列ヘッダーをクリックすると列全体を選択し、ヘッダーから列名を編集できる",
+    ({ Given, When, Then }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When("「name」列のヘッダーをクリックする", async () => {
+        clickCell(columnHeader("name"));
+        await settle();
+      });
+      Then("「name」列のすべてのセルが選択され、ヘッダーがフォーカスされる", () => {
+        expect(selectedCells()).toEqual(renderedCells(1, 5, ["name"]));
+        expect(columnHeader("name")).toHaveFocus();
+        expect(columnHeader("name")).toHaveAttribute("aria-selected", "true");
+        expect(columnHeader("memo")).toHaveAttribute("aria-selected", "false");
+      });
+      When("F2 を押す", async () => {
+        await press("F2");
+      });
+      Then("列名の編集欄が表示される", () => {
+        expect(screen.getByRole("textbox", { name: "列名の編集" })).toHaveValue("name");
+      });
+    }
+  );
+
+  Scenario(
+    "列ヘッダーの Shift+クリックと Shift+矢印で複数の列に広げる",
+    ({ Given, When, Then }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When(
+        "「id」列のヘッダーをクリックし、「name」列のヘッダーを Shift を押しながらクリックする",
+        async () => {
+          clickCell(columnHeader("id"));
+          clickCell(columnHeader("name"), { shiftKey: true });
+          await settle();
+        }
+      );
+      Then("「id」列と「name」列のすべてのセルが選択される", () => {
+        expect(selectedCells()).toEqual(renderedCells(1, 5, ["id", "name"]));
+      });
+      When("Shift+右矢印と Shift+下矢印を押す", async () => {
+        await press("ArrowRight", { shiftKey: true });
+        await press("ArrowDown", { shiftKey: true });
+      });
+      Then("すべての列のすべてのセルが選択される", () => {
+        expect(selectedCells()).toEqual(renderedCells(1, 5, HEADER));
+      });
+    }
+  );
+
+  Scenario("選択した列を Delete すると値だけが消え、列名は残る", ({ Given, When, Then }) => {
+    Given("5行の大容量ファイルを表示している", () => showRows(5));
+    When("「name」列のヘッダーをクリックして Delete を押す", async () => {
+      clickCell(columnHeader("name"));
+      await settle();
+      await press("Delete");
+    });
+    Then("5行の「name」列を空にする操作が1回の編集として送られ、列名は変わらない", () => {
+      expect(batches()).toEqual([
+        rowsOf(5).map((row, i) => ({ type: "setRow", handle: i + 1, row: [row[0], "", row[2]] })),
+      ]);
+      expect(columnHeader("name")).toHaveTextContent("name");
+    });
+  });
+
+  Scenario("選択中の行と列の見出しを強調表示する", ({ Given, When, Then }) => {
+    const activeHeaders = () =>
+      [...screen.getAllByRole("rowheader"), ...screen.getAllByRole("columnheader")]
+        .filter((header) => header.getAttribute("data-active") === "true")
+        .map((header) => header.textContent);
+    Given("5行の大容量ファイルを表示している", () => showRows(5));
+    When(
+      "2行目の「name」列のセルから3行目の「memo」列のセルまでを Shift+クリックで選択する",
+      () => {
+        clickCell(cellOf(2, "name"));
+        clickCell(cellOf(3, "memo"), { shiftKey: true });
+      }
+    );
+    Then("2行目と3行目の行番号と「name」列と「memo」列のヘッダーが強調される", () => {
+      expect(activeHeaders()).toEqual(["2", "3", "name", "memo"]);
+    });
+    When("4行目の行番号をクリックする", () => {
+      clickCell(rowHeader(4));
+    });
+    Then("4行目の行番号が選択中になり、すべての列のヘッダーが強調される", () => {
+      expect(rowHeader(4)).toHaveAttribute("aria-selected", "true");
+      expect(rowHeader(3)).toHaveAttribute("aria-selected", "false");
+      expect(activeHeaders()).toEqual(["4", ...HEADER]);
+    });
+  });
+
+  Scenario(
+    "複数の行を選択して Ctrl+Shift+D を押すと、全行を1回の編集で削除する",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When("2行目の行番号をクリックし、3行目の行番号を Shift を押しながらクリックする", () => {
+        clickCell(rowHeader(2));
+        clickCell(rowHeader(3), { shiftKey: true });
+      });
+      And("Ctrl+Shift+D を押す", async () => {
+        expect(await press("D", { ctrlKey: true, shiftKey: true })).toBe(false);
+      });
+      Then("2行目と3行目のハンドルの行を削除する操作が1回の編集として送られる", () => {
+        expect(batches()).toEqual([[{ type: "deleteRows", handles: [2, 3] }]]);
+      });
+      And("3行になり2行目の「id」列のセルが選択される", () => {
+        expect(source.rowCount).toBe(3);
+        expectFocused(2, "id");
+        expect(selectedCells()).toEqual(["2:id"]);
+      });
+    }
+  );
+
+  Scenario(
+    "選択した行の中を右クリックして Delete Row を選ぶと、選択中の全行を削除する",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When(
+        "2行目の「id」列のセルから4行目の「name」列のセルまでを Shift+クリックで選択する",
+        () => {
+          clickCell(cellOf(2, "id"));
+          clickCell(cellOf(4, "name"), { shiftKey: true });
+        }
+      );
+      And("3行目の「name」列のセルを右クリックして Delete Row を選ぶ", () =>
+        selectFromMenu(cellOf(3, "name"), "Delete Row")
+      );
+      Then("2行目から4行目の行を削除する操作が1回の編集として送られる", () => {
+        expect(batches()).toEqual([[{ type: "deleteRows", handles: [2, 3, 4] }]]);
+      });
+    }
+  );
+
+  Scenario(
+    "選択の外の行番号を右クリックして Delete Row を選ぶと、その行だけを削除する",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When("1行目の行番号をクリックし、2行目の行番号を Shift を押しながらクリックする", () => {
+        clickCell(rowHeader(1));
+        clickCell(rowHeader(2), { shiftKey: true });
+      });
+      And("4行目の行番号を右クリックして Delete Row を選ぶ", () =>
+        selectFromMenu(rowHeader(4), "Delete Row")
+      );
+      Then("4行目の行を削除する操作が送られる", () => {
+        expect(batches()).toEqual([[{ type: "deleteRows", handles: [4] }]]);
+      });
+    }
+  );
+
+  Scenario(
+    "列を選択しているときの Delete Row は、右クリックした行だけを削除する",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When("「name」列のヘッダーをクリックする", async () => {
+        clickCell(columnHeader("name"));
+        await settle();
+      });
+      And("3行目の「name」列のセルを右クリックして Delete Row を選ぶ", () =>
+        selectFromMenu(cellOf(3, "name"), "Delete Row")
+      );
+      Then("3行目の行を削除する操作が送られる", () => {
+        expect(batches()).toEqual([[{ type: "deleteRows", handles: [3] }]]);
+      });
+    }
+  );
+
+  Scenario("10万セルを超える行は削除できず、メッセージが出る", ({ Given, When, Then }) => {
+    Given("6万行の大容量ファイルを表示している", () => showRows(60_000));
+    When("2行目の「name」列のセルをクリックして Ctrl+A と Ctrl+Shift+D を押す", async () => {
+      clickCell(cellOf(2, "name"));
+      await press("a", { ctrlKey: true });
+      await press("D", { ctrlKey: true, shiftKey: true });
+    });
+    Then("10万セルまでしか削除できないことが知らされ、操作は送られない", () => {
+      expect(notices.at(-1)).toMatch(/削除できる.*10万セル.*180,000/);
+      expect(batches()).toEqual([]);
+    });
+  });
 });
