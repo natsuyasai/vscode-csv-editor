@@ -67,7 +67,7 @@ export const RevealFocusedCell: Story = {
     await userEvent.keyboard("{Control>}{Home}{/Control}");
     await expectVisibleCell(canvasElement, "r1c1");
     await userEvent.keyboard("{PageDown}{PageDown}");
-    const active = document.activeElement as HTMLElement;
+    const active = document.activeElement!;
     await expectVisibleCell(canvasElement, active.textContent!);
   },
 };
