@@ -1,0 +1,20 @@
+// 表の下のステータス表示
+.statusBar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 16px;
+  padding: 2px 8px;
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin-left: auto;
+}

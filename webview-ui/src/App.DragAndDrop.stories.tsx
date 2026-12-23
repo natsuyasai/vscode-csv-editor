@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { setInitData } from "@/test-utils/appStoryUtils";
 import App from "./App";
 
@@ -52,19 +52,9 @@ export const RowColumnButtons: Story = {
     // テーブルが表示されるまで待つ
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    // 行と列の追加/削除ボタンが表示されることを確認
-    // vscode-button要素を検索
-    const vscodeButtons = canvasElement.querySelectorAll("vscode-button");
-    const buttonTexts = Array.from(vscodeButtons).map((btn) => btn.textContent?.trim());
-
-    const hasRowAddButton = buttonTexts.some((text) => text?.includes("行を追加"));
-    const hasRowDeleteButton = buttonTexts.some((text) => text?.includes("行を削除"));
-    const hasColumnAddButton = buttonTexts.some((text) => text?.includes("列を追加"));
-    const hasColumnDeleteButton = buttonTexts.some((text) => text?.includes("列を削除"));
-
-    await expect(hasRowAddButton).toBeTruthy();
-    await expect(hasRowDeleteButton).toBeTruthy();
-    await expect(hasColumnAddButton).toBeTruthy();
-    await expect(hasColumnDeleteButton).toBeTruthy();
+    // 行と列の追加/削除ボタンが表示されることを確認（アイコン中心のためアクセシブルネームで調べる）
+    for (const name of ["insert row", "delete row", "insert column", "delete column"]) {
+      await expect(within(canvasElement).getByLabelText(name)).toBeVisible();
+    }
   },
 };

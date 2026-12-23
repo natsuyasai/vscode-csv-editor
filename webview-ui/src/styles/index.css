@@ -1,6 +1,7 @@
 html,
 body {
-  min-width: 750px;
+  /* 幅が狭いときはツールバーを折り返すため、小さめの下限にする */
+  min-width: 320px;
   height: 100%;
 }
 

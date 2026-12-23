@@ -48,6 +48,9 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   const isSelected = isInSelectedCells || isFocused;
 
+  const fillHandleCell = meta?.fillHandleCell;
+  const showsFillHandle = fillHandleCell?.row === rowIndex && fillHandleCell.col === columnIndex;
+
   useEffect(() => {
     setValue(initialValue);
   }, [initialValue]);
@@ -61,7 +64,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   }, [isEditing]);
 
   // アクティブセルになったときと編集を終えたときにフォーカスを当てる。
-  // 並び替えやフィルターでアクティブセルが移った場合に備え、表の外の部品からはフォーカスを奪わない
+  // 並び替え・フィルター・仮想スクロールの描画し直しで、表の外の部品(検索欄など)からはフォーカスを奪わない
   useEffect(() => {
     if (!isFocused || isEditing) return;
     const active = document.activeElement;
@@ -248,15 +251,23 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   // 行の高さは行の実体に紐づくため、表示位置ではなくデータ位置で取得する
   const rowHeight = getRowHeightFn ? getRowHeightFn(props.row.index) : undefined;
 
+  const searchHighlight = props.table.options.meta?.getSearchHighlight?.(rowIndex, columnIndex);
+  const searchClassName = {
+    none: "",
+    match: styles.cellSearchMatch,
+    current: styles.cellSearchCurrent,
+  }[searchHighlight ?? "none"];
+
   // セルのクラス名を決定
   const cellClassName = `${styles.cell} ${
     isFillRange ? styles.cellFillRange : isSelected ? styles.cellSelected : styles.cellNormal
-  }`;
+  } ${searchClassName}`;
 
   return (
     <div
       ref={cellRef}
       className={cellClassName}
+      data-search-match={searchHighlight}
       onClick={handleClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseEnter}
@@ -276,8 +287,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       }
     >
       {value}
-      {/* フィルハンドル（選択中のセルにのみ表示） */}
-      {isSelected && !isEditing && (
+      {/* フィルハンドル（選択範囲の右下のセルにのみ表示） */}
+      {showsFillHandle && (
         <div
           className={styles.fillHandle}
           role="button"

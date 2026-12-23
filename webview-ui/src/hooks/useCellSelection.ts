@@ -119,6 +119,26 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     );
   };
 
+  // 選択を変えずに、アクティブセルへフォーカスを戻す
+  const refocusActive = useCallback(
+    () => updateSelection((old) => old && { ...old, request: { focus: true } }),
+    [updateSelection]
+  );
+
+  // 直近の選択の操作でのアクティブセル。検索の開始位置に使う。
+  // 並び替えなどで位置が変わっただけの場合は、操作とみなさないため値を変えない
+  const request = selection?.request;
+  const [operated, setOperated] = useState<{
+    request: GridSelection["request"] | undefined;
+    position: CellPosition | null;
+  }>({ request: undefined, position: null });
+  if (operated.request !== request) {
+    setOperated({
+      request,
+      position: selection && { row: selection.active.row, col: selection.active.col },
+    });
+  }
+
   // 行・列の挿入/削除の後の表の位置で選択する（現在の表の行IDは記録しない）
   const selectInNextView = useCallback(
     ({ range, activeCol, rowIds, ...kind }: NextViewSelection) => {
@@ -444,6 +464,8 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
 
   return {
     followView,
+    refocusActive,
+    operatedPosition: operated.position,
     selection,
     select,
     extendTo,

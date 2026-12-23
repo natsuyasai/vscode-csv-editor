@@ -267,12 +267,13 @@ describe("EditableTable ソート中の表示位置整合性", () => {
     expect(document.activeElement).toBe(cellOf("c", 0));
   });
 
-  it("検索は表示位置のセルを選択する", () => {
+  // 検索中はフォーカスを検索欄に残すため、セルへ移さず現在の一致として示す
+  it("検索は表示位置のセルを現在の一致にする", () => {
     setup();
     sortByNum();
     // "3" は a 行(view2)の num 列
     fireEvent.click(screen.getByText("search 3"));
-    expect(document.activeElement).toBe(cellOf("a", 1));
+    expect(cellOf("a", 1).getAttribute("data-search-match")).toBe("current");
   });
 
   it("行コンテキストメニューの行挿入はクリックした行の位置に挿入される", () => {
@@ -377,9 +378,9 @@ describe("EditableTable フィルター中の表示位置整合性", () => {
     filterNumBy2();
     // "2" は b(12), d(2) にマッチ。フィルターで非表示の行は対象外
     fireEvent.click(screen.getByText("search 2"));
-    expect(document.activeElement).toBe(cellOf("b", 1));
+    expect(cellOf("b", 1).getAttribute("data-search-match")).toBe("current");
     fireEvent.click(screen.getByText("search next"));
-    expect(document.activeElement).toBe(cellOf("d", 1));
+    expect(cellOf("d", 1).getAttribute("data-search-match")).toBe("current");
   });
 
   it("行選択後の行削除は選択した表示行を削除する", () => {

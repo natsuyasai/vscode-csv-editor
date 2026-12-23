@@ -8,8 +8,7 @@ import { EditableTable } from "@/components/editable-table/EditableTable";
  * データ順: a(3), b(9), c(1), d(2)
  * num昇順ソート後の表示順: c(1), d(2), a(3), b(9)
  *
- * 注意: ソートは TanStack Table の auto 判定で、行数が少ないと文字列比較になる
- * (桁数の異なる値は数値順にならない)。このためソート用データは1桁の数値に揃えている。
+ * ソートの比較の規則は @shared/sort/cellSort（数値は数の大小で並ぶ）。
  */
 const meta = {
   title: "components/editable-table/EditableTable/SortFilter",
@@ -100,13 +99,13 @@ export const SortedRangeSelection: Story = {
       { target: cellOf(canvasElement, "a") },
       { keys: "[/MouseLeft]" },
     ]);
-    // 選択された3セル(c, d, a)にフィルハンドルが表示され、範囲外の b には表示されない
+    // フィルハンドルは選択範囲(c, d, a)の右下の a にだけ表示される
     await waitFor(async () => {
       const handles = canvasElement.querySelectorAll('[aria-label="Auto fill handle"]');
-      await expect(handles.length).toBe(3);
+      await expect(handles.length).toBe(1);
       await expect(
-        cellOf(canvasElement, "b").querySelector('[aria-label="Auto fill handle"]')
-      ).toBeNull();
+        cellOf(canvasElement, "a").querySelector('[aria-label="Auto fill handle"]')
+      ).not.toBeNull();
     });
   },
 };

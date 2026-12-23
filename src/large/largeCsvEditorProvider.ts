@@ -35,6 +35,9 @@ export const INVALIDATE_INTERVAL_MS = 1000;
 /** ファイルの変更イベントをまとめる既定の待ち時間 */
 export const EXTERNAL_CHANGE_DELAY_MS = 200;
 
+/** 保存の前の確認（large/flush）に webview が応答するのを待つ既定の時間 */
+export const FLUSH_TIMEOUT_MS = 1000;
+
 /** バックアップの後に元ファイルが変わっていたときの選択 */
 type RestoreChoice = "apply" | "discard";
 
@@ -56,6 +59,8 @@ export interface LargeCsvEditorProviderOptions {
   document?: LargeCsvDocumentOptions;
   progressIntervalMs?: number;
   invalidateIntervalMs?: number;
+  /** 保存の前の確認（large/flush）に webview が応答するのを待つ時間 */
+  flushTimeoutMs?: number;
   /** 現在時刻（間引きの判定用。テストで差し替える） */
   now?: () => number;
   /** パースできない行があったときの通知（文書ごとに1回）。既定は出力チャンネルと警告の通知 */
@@ -155,6 +160,8 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
   private readonly warnedDocuments = new WeakSet<LargeCsvDocument>();
   /** 文書の外部変更の監視（別名で保存したら張り替える） */
   private readonly watchers = new WeakMap<LargeCsvDocument, LargeFileWatcher>();
+  /** 文書を表示しているセッション（保存の前に webview の送信を待つ） */
+  private readonly sessions = new WeakMap<LargeCsvDocument, LargeEditorSession>();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -169,7 +176,8 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
       LARGE_VIEW_TYPE,
       new LargeCsvEditorProvider(context.extensionUri, options),
       {
-        webviewOptions: { enableFindWidget: false, retainContextWhenHidden: false },
+        // タブを切り替えても選択・スクロール位置を失わないようにする（保持する行は表示範囲の分だけ）
+        webviewOptions: { enableFindWidget: false, retainContextWhenHidden: true },
         supportsMultipleEditorsPerDocument: false,
       }
     );
@@ -278,7 +286,10 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
     cancellation: vscode.CancellationToken
   ): Promise<void> {
     if (document instanceof LargeCsvDocument) {
-      await withSignal(cancellation, (signal) => document.save(signal));
+      await withSignal(cancellation, async (signal) => {
+        await this.flushWebview(document);
+        await document.save(signal);
+      });
     }
   }
 
@@ -288,7 +299,10 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
     cancellation: vscode.CancellationToken
   ): Promise<void> {
     if (document instanceof LargeCsvDocument) {
-      await withSignal(cancellation, (signal) => document.saveAs(destination, signal));
+      await withSignal(cancellation, async (signal) => {
+        await this.flushWebview(document);
+        await document.saveAs(destination, signal);
+      });
       this.watchers.get(document)?.rewatch();
       // VSCode は別名で保存した後に保存先を開き直すことがあるので、文字コードを尋ねずに済むようにする
       this.options.pending.set(destination, document.encoding);
@@ -355,7 +369,11 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
       delayMs: this.options.externalChangeDelayMs ?? EXTERNAL_CHANGE_DELAY_MS,
     });
     this.watchers.set(document, watcher);
+    this.sessions.set(document, session);
     webviewPanel.onDidDispose(() => {
+      if (this.sessions.get(document) === session) {
+        this.sessions.delete(document);
+      }
       session.dispose();
       watcher.dispose();
       if (this.watchers.get(document) === watcher) {
@@ -372,6 +390,11 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
         }
       });
     }
+  }
+
+  /** webview が確定して送った編集を、書き出す前に受け取る */
+  private async flushWebview(document: LargeCsvDocument): Promise<void> {
+    await this.sessions.get(document)?.flush(this.options.flushTimeoutMs ?? FLUSH_TIMEOUT_MS);
   }
 
   private async undoRedo(document: LargeCsvDocument, result: Promise<UndoRedoResult>) {

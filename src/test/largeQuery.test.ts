@@ -43,7 +43,7 @@ const CITY_ROWS: string[][] = [
 ];
 const CITY_CSV = "id,city,score\n" + CITY_ROWS.map((row) => row.join(",") + "\n").join("");
 
-/** 12行のファイル（列: id, item）。11行目以降に数字があるので、通常モードは alphanumeric で比べる */
+/** 12行のファイル（列: id, item）。大文字小文字と数字の桁数が混ざる */
 const ITEM_ROWS: string[][] = [
   ["r1", "item2"],
   ["r2", "item10"],
@@ -236,9 +236,9 @@ suite("大容量モードでの検索・ソート・フィルタ", function () {
   test("ソート後の表示で検索すると表示順の位置が伝えられる", async () => {
     const editor = await openHarness(writeFile("search-sorted.csv", CITY_CSV));
     await editor.sort(1, "asc");
-    // 10行以下なので通常モードと同じく大文字小文字を区別して比べる（basic）: Kyoto, Nagoya, Sapporo, TOKYO, …
-    assert.deepStrictEqual(ids((await editor.rows()).rows).slice(0, 4), ["r6", "r4", "r9", "r5"]);
-    assert.deepStrictEqual(await editor.search("tokyo", 0), { row: 3, col: 1 });
+    // 通常モードと同じく大文字小文字を区別しない自然順: kyoto, Nagoya, Sapporo, …
+    assert.deepStrictEqual(ids((await editor.rows()).rows).slice(0, 4), ["r10", "r6", "r4", "r2"]);
+    assert.deepStrictEqual(await editor.search("tokyo", 0), { row: 6, col: 1 });
   });
 
   test("ソートしてもファイルの行順は変わらない", async () => {
@@ -246,7 +246,7 @@ suite("大容量モードでの検索・ソート・フィルタ", function () {
     const editor = await openHarness(uri);
     const id = await editor.sort(1, "desc");
 
-    // alphanumeric（小文字にして数字の並びは数として比べる）の降順。同じ値は元の順
+    // 大文字小文字を区別しない自然順（数字の並びは数として比べる）の降順。同じ順位は元の順
     assert.deepStrictEqual(ids((await editor.rows()).rows), [
       "r11",
       "r2",
@@ -271,6 +271,33 @@ suite("大容量モードでの検索・ソート・フィルタ", function () {
     assert.strictEqual(editor.edits.length, 0);
   });
 
+  test("数値の列は数の大小で並び、空のセルは昇順でも降順でも末尾になる", async () => {
+    const csv = 'id,value\nr1,10\nr2,100\nr3,2\nr4,\nr5,-1.5\nr6,abc\nr7,9\nr8,"1,234"\n';
+    const editor = await openHarness(writeFile("sort-number.csv", csv));
+    await editor.sort(1, "asc");
+    assert.deepStrictEqual(ids((await editor.rows()).rows), [
+      "r5",
+      "r3",
+      "r7",
+      "r1",
+      "r2",
+      "r8",
+      "r6",
+      "r4",
+    ]);
+    await editor.sort(1, "desc");
+    assert.deepStrictEqual(ids((await editor.rows()).rows), [
+      "r6",
+      "r8",
+      "r2",
+      "r1",
+      "r7",
+      "r3",
+      "r5",
+      "r4",
+    ]);
+  });
+
   test("ソートを解除すると元の並びに戻る", async () => {
     const editor = await openHarness(writeFile("unsort.csv", CITY_CSV));
     await editor.filter([{ column: 1, text: "to" }]);
@@ -291,15 +318,15 @@ suite("大容量モードでの検索・ソート・フィルタ", function () {
     const editor = await openHarness(writeFile("edit-sorted.csv", CITY_CSV));
     await editor.sort(1, "asc");
     const { rows, handles } = await editor.rows(0, 1);
-    assert.deepStrictEqual(rows[0], ["r6", "Kyoto", "100"]);
+    assert.deepStrictEqual(rows[0], ["r10", "kobe", "2"]);
 
-    await editor.apply([{ type: "setRow", handle: handles[0], row: ["r6", "zzz", "100"] }]);
+    await editor.apply([{ type: "setRow", handle: handles[0], row: ["r10", "zzz", "2"] }]);
     await settle();
-    assert.deepStrictEqual((await editor.rows(0, 1)).rows[0], ["r6", "zzz", "100"], "先頭のまま");
+    assert.deepStrictEqual((await editor.rows(0, 1)).rows[0], ["r10", "zzz", "2"], "先頭のまま");
 
     await editor.sort(1, "asc");
     const after = (await editor.rows()).rows;
-    assert.deepStrictEqual(after.at(-1), ["r6", "zzz", "100"], "当て直すと並び替えられる");
+    assert.deepStrictEqual(after.at(-1), ["r10", "zzz", "2"], "当て直すと並び替えられる");
   });
 
   test("フィルタで条件に合う行だけが表示される", async () => {
@@ -316,8 +343,8 @@ suite("大容量モードでの検索・ソート・フィルタ", function () {
     const editor = await openHarness(writeFile("filter-sort.csv", CITY_CSV));
     await editor.filter([{ column: 1, text: "TO" }]);
     await editor.sort(2, "desc");
-    // フィルタ後の5行（10行以下）なので文字列のまま比べる（basic）: "9" > "30" = "30" > "12" > "100"
-    assert.deepStrictEqual(ids((await editor.rows()).rows), ["r8", "r1", "r5", "r3", "r6"]);
+    // 行数に関係なく数の大小で比べる: 100 > 30 = 30 > 12 > 9
+    assert.deepStrictEqual(ids((await editor.rows()).rows), ["r6", "r1", "r5", "r3", "r8"]);
     assert.deepStrictEqual(editor.lastInvalidate()?.query, {
       sort: { column: 2, direction: "desc" },
       filters: [{ column: 1, text: "TO" }],
@@ -353,17 +380,17 @@ suite("大容量モードでの検索・ソート・フィルタ", function () {
     const editor = await openHarness(writeFile("delete-undo.csv", CITY_CSV));
     await editor.sort(1, "asc");
     const before = ids((await editor.rows()).rows);
-    assert.deepStrictEqual(before, ["r6", "r4", "r9", "r5", "r1", "r10", "r2", "r7", "r8", "r3"]);
+    assert.deepStrictEqual(before, ["r10", "r6", "r4", "r2", "r7", "r9", "r1", "r5", "r8", "r3"]);
 
     await editor.apply([{ type: "deleteRows", handles: [9, 2] }]);
     await settle();
     assert.deepStrictEqual(ids((await editor.rows()).rows), [
+      "r10",
       "r6",
       "r4",
-      "r5",
-      "r1",
-      "r10",
       "r7",
+      "r1",
+      "r5",
       "r8",
       "r3",
     ]);

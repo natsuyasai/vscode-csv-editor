@@ -205,6 +205,7 @@ export default function App() {
               theme={theme}
               setCSVArray={updateCSVArray}
               onApply={handleApply}
+              isLoading={externalRevision === 0}
             />
           )}
         </main>

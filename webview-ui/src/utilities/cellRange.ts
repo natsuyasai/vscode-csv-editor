@@ -6,27 +6,6 @@ export interface CellRange {
   endCol: number;
 }
 
-/**
- * 選択状態（"行-列" の集合）とフォーカス中のセルから、選択範囲の矩形を作る。
- * 選択が無ければフォーカス中のセル1つ。どちらも無ければ null
- */
-export function toSelectionRange(
-  selectedCells: ReadonlySet<string>,
-  focusedCell: { row: number; col: number } | null
-): CellRange | null {
-  let range: CellRange | null = null;
-  for (const key of selectedCells) {
-    const [row, col] = key.split("-").map(Number);
-    const cell = { startRow: row, endRow: row, startCol: col, endCol: col };
-    range = range === null ? cell : unionRange(range, cell);
-  }
-  if (range !== null || focusedCell === null) {
-    return range;
-  }
-  const { row, col } = focusedCell;
-  return { startRow: row, endRow: row, startCol: col, endCol: col };
-}
-
 export function isInRange(range: CellRange, row: number, col: number): boolean {
   return (
     row >= range.startRow && row <= range.endRow && col >= range.startCol && col <= range.endCol

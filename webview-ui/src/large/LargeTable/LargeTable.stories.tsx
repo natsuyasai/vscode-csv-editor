@@ -333,6 +333,191 @@ export const KeyboardNavigationMillion: Story = {
   },
 };
 
+export const JumpKeysMillion: Story = {
+  name: "100万行で Ctrl+End・Ctrl+Home・PageDown で移動し Ctrl+A で全体を選択",
+  args: { source: new GeneratedRowSource(HEADER, MILLION), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    await userEvent.click(cellAt(canvasElement, 1, 1));
+
+    await userEvent.keyboard("{Control>}{End}{/Control}");
+    await waitFor(() => expect(cellAt(canvasElement, MILLION, 3)).toHaveFocus());
+    await expect(cellAt(canvasElement, MILLION, 3)).toBeVisible();
+
+    await userEvent.keyboard("{Control>}{Home}{/Control}");
+    await waitFor(() => expect(cellAt(canvasElement, 1, 0)).toHaveFocus());
+
+    // 表示領域（400px）からヘッダーを除いた行数（9行）だけ移る
+    await userEvent.keyboard("{PageDown}");
+    await waitFor(() => expect(cellAt(canvasElement, 10, 0)).toHaveFocus());
+
+    await userEvent.keyboard("{Control>}a{/Control}");
+    await expect(cellAt(canvasElement, 1, 3)).toHaveAttribute("aria-selected", "true");
+    await expect(cellAt(canvasElement, 10, 0)).toHaveFocus();
+  },
+};
+
+export const SelectRowsAndColumns: Story = {
+  name: "行番号・列ヘッダーで行・列を選択し、複数の行をまとめて削除",
+  args: { source: editableRows(), theme: "light" },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const source = args.source as RecordingRowSource;
+    const nameHeader = canvas.getByRole("columnheader", { name: "name" });
+
+    // 編集中に行番号をクリックすると、編集を確定して行を選択し、行の先頭のセルにフォーカスする
+    await userEvent.dblClick(cellAt(canvasElement, 1, 1));
+    await userEvent.type(canvas.getByRole("textbox", { name: "セルの編集" }), "!");
+    await userEvent.click(canvas.getByRole("rowheader", { name: "2" }));
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveFocus());
+    await expect(source.applied).toEqual([
+      { type: "setRow", handle: 1, row: ["1", "Alice!", "Tokyo", "first"] },
+    ]);
+    await expect(cellAt(canvasElement, 2, 3)).toHaveAttribute("aria-selected", "true");
+
+    // 列ヘッダーのクリックで列全体を選択し、ヘッダーから F2 で列名を編集できる
+    await userEvent.click(nameHeader);
+    await waitFor(() => expect(nameHeader).toHaveFocus());
+    await expect(cellAt(canvasElement, 3, 1)).toHaveAttribute("aria-selected", "true");
+    await expect(cellAt(canvasElement, 3, 2)).toHaveAttribute("aria-selected", "false");
+    await userEvent.keyboard("{F2}");
+    await expect(canvas.getByRole("textbox", { name: "列名の編集" })).toHaveValue("name");
+    await userEvent.keyboard("{Escape}");
+
+    // 複数の行を選択して右クリックの 行を削除
+    await userEvent.click(canvas.getByRole("rowheader", { name: "1" }));
+    const user = userEvent.setup();
+    await user.keyboard("{Shift>}");
+    await user.click(canvas.getByRole("rowheader", { name: "2" }));
+    await user.keyboard("{/Shift}");
+    await selectRowMenu(canvasElement, 2, "deleteRow");
+    await expect(source.batches.at(-1)).toEqual([{ type: "deleteRows", handles: [1, 2] }]);
+    await waitFor(() => expect(cellAt(canvasElement, 1, 1)).toHaveTextContent("Carol"));
+  },
+};
+
+const MANY_COLUMNS = Array.from({ length: 20 }, (_, i) => `c${String(i + 1)}`);
+
+/** 横方向に、固定ヘッダーの下の表示領域に収まっているか */
+const isInViewX = (element: HTMLElement, cell: HTMLElement) => {
+  const rect = cell.getBoundingClientRect();
+  const view = element.getBoundingClientRect();
+  return rect.left >= view.left - 1 && rect.right <= view.left + element.clientWidth + 1;
+};
+
+export const HorizontalScrollByKeys: Story = {
+  name: "列が多い表でキー操作に合わせて横にスクロール",
+  args: { source: new GeneratedRowSource(MANY_COLUMNS, 1000), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    await userEvent.click(cellAt(canvasElement, 2, 0));
+
+    await userEvent.keyboard("{End}");
+    await waitFor(() => expect(cellAt(canvasElement, 2, 19)).toHaveFocus());
+    await expect(isInViewX(element, cellAt(canvasElement, 2, 19))).toBe(true);
+
+    for (let i = 0; i < 10; i++) {
+      await userEvent.keyboard("{ArrowLeft}");
+    }
+    await waitFor(() => expect(cellAt(canvasElement, 2, 9)).toHaveFocus());
+    await expect(isInViewX(element, cellAt(canvasElement, 2, 9))).toBe(true);
+
+    await userEvent.keyboard("{Home}");
+    await waitFor(() => expect(element.scrollLeft).toBe(0));
+
+    // 横にスクロールした状態で行番号をクリックしても、先頭の列へは戻らない
+    element.scrollLeft = 20;
+    await userEvent.click(canvas.getByRole("rowheader", { name: "3" }));
+    await waitFor(() => expect(cellAt(canvasElement, 3, 0)).toHaveFocus());
+    await expect(element.scrollLeft).toBe(20);
+  },
+};
+
+export const HorizontalScrollByJump: Story = {
+  name: "検索の一致へのジャンプで横にもスクロール",
+  args: {
+    source: new GeneratedRowSource(MANY_COLUMNS, 1000),
+    theme: "light",
+    jump: { row: 500, col: 15, seq: 1 },
+  },
+  play: async ({ canvasElement }) => {
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(cellAt(canvasElement, 501, 15)).toBeVisible());
+    await waitFor(() => expect(isInViewX(element, cellAt(canvasElement, 501, 15))).toBe(true));
+  },
+};
+
+export const ResizeColumn: Story = {
+  name: "列ヘッダーの右端のドラッグで列幅を変え、ダブルクリックで自動調整",
+  args: {
+    source: new InMemoryRowSource(
+      ["id", "name"],
+      [
+        ["1", "とても長い内容の値がここに入っているので既定の幅には収まらない文字列"],
+        ["2", "b"],
+      ]
+    ),
+    theme: "light",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idHeader = canvas.getByRole("columnheader", { name: "id" });
+    const handle = canvas.getByRole("button", { name: "列「id」の幅を調整" });
+    const rect = handle.getBoundingClientRect();
+    const at = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: handle, coords: { clientX: at.x, clientY: at.y } },
+      { target: handle, coords: { clientX: at.x + 100, clientY: at.y } },
+      { keys: "[/MouseLeft]" },
+    ]);
+    await expect(Math.round(idHeader.getBoundingClientRect().width)).toBe(250);
+    await expect(Math.round(cellAt(canvasElement, 1, 0).getBoundingClientRect().width)).toBe(250);
+    // 列の選択にはならない
+    await expect(idHeader).toHaveAttribute("aria-selected", "false");
+
+    // 内容に合わせた幅にすると、長い値が折り返さずに収まる
+    await userEvent.dblClick(canvas.getByRole("button", { name: "列「name」の幅を調整" }));
+    const text = within(cellAt(canvasElement, 1, 1)).getByText(/とても長い/);
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    await expect(range.getClientRects()).toHaveLength(1);
+    await expect(cellAt(canvasElement, 1, 1).getBoundingClientRect().width).toBeGreaterThan(150);
+    await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+  },
+};
+
+export const DragAutoScroll: Story = {
+  name: "ドラッグしてマウスを表の外へ出すと自動でスクロールして範囲が広がる",
+  args: { source: new GeneratedRowSource(HEADER, MILLION), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    const view = element.getBoundingClientRect();
+    const start = cellAt(canvasElement, 1, 1);
+    const x = start.getBoundingClientRect().left + 10;
+
+    const user = userEvent.setup();
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: start },
+      { target: document.body, coords: { clientX: x, clientY: view.bottom + 30 } },
+    ]);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "30" })).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    await user.pointer({ keys: "[/MouseLeft]", target: document.body });
+
+    await expect(element.scrollTop).toBeGreaterThan(0);
+    const stopped = element.scrollTop;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(element.scrollTop).toBe(stopped);
+  },
+};
+
 /** 書き込んだ内容を持つだけのクリップボード（Story の実行環境ではクリップボードの権限が無いため） */
 class MemoryClipboard implements LargeTableClipboard {
   text = "";
@@ -362,12 +547,21 @@ export const DragSelectAndCopy: Story = {
   args: { source: quotedRows(), theme: "light", clipboard: new MemoryClipboard() },
   play: async ({ canvasElement, args }) => {
     const clipboard = args.clipboard as MemoryClipboard;
-    // 1行目の name 列から2行目の note 列までドラッグする
+    // 1行目の name 列から2行目の note 列までドラッグする。
+    // ドラッグ中は座標で表の端を判定するため、セルの中央の座標を渡す（省略すると (0, 0) になる）
+    const at = (row: number, col: number) => {
+      const target = cellAt(canvasElement, row, col);
+      const rect = target.getBoundingClientRect();
+      return {
+        target,
+        coords: { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 },
+      };
+    };
     await userEvent.pointer([
-      { keys: "[MouseLeft>]", target: cellAt(canvasElement, 1, 1) },
-      { target: cellAt(canvasElement, 2, 2) },
-      { target: cellAt(canvasElement, 2, 3) },
-      { keys: "[/MouseLeft]", target: cellAt(canvasElement, 2, 3) },
+      { keys: "[MouseLeft>]", ...at(1, 1) },
+      at(2, 2),
+      at(2, 3),
+      { keys: "[/MouseLeft]", ...at(2, 3) },
     ]);
     for (const [row, col] of [
       [1, 1],

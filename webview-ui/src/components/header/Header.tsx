@@ -1,16 +1,16 @@
 import {
-  VscodeButton,
   VscodeCheckbox,
   VscodeIcon,
-  VscodeLabel,
   VscodeOption,
   VscodeSingleSelect,
 } from "@vscode-elements/react-elements";
 import { FC } from "react";
 import { useAlignmentModeStore } from "@/stores/useAlignmentModeStore";
 import { RowSizeType, CellAlignment } from "@/types";
+import { formatShortcut } from "@/utilities/shortcutLabel";
 import { CellAlignmentControls } from "./CellAlignmentControls";
 import styles from "./Header.module.scss";
+import { ToolbarButton } from "./ToolbarButton";
 
 export interface HeaderProps {
   isIgnoreHeaderRow: boolean;
@@ -44,6 +44,17 @@ export interface HeaderProps {
   onPaste?: () => void;
   selectedCellsCount?: number;
 }
+
+const ROW_SIZE_OPTIONS: { value: RowSizeType; label: string }[] = [
+  { value: "small", label: "小" },
+  { value: "normal", label: "標準" },
+  { value: "large", label: "大" },
+  { value: "extra large", label: "特大" },
+];
+
+/** ボタンの説明にショートカット表記を添える */
+const withShortcut = (description: string, shortcut: string) =>
+  `${description} (${formatShortcut(shortcut)})`;
 
 export const Header: FC<HeaderProps> = ({
   isIgnoreHeaderRow,
@@ -80,221 +91,191 @@ export const Header: FC<HeaderProps> = ({
   const setAlignmentModeEnabled = useAlignmentModeStore((state) => state.setAlignmentModeEnabled);
   return (
     <>
-      <div className={styles.headerRoot}>
-        <VscodeCheckbox
-          label="Ignore Header Row"
-          tabIndex={0}
-          aria-label="Ignore Header Row"
-          checked={isIgnoreHeaderRow}
-          onChange={(e) => {
-            if (e.target instanceof HTMLElement) {
-              const target = e.target as HTMLInputElement;
-              onUpdateIgnoreHeaderRow(target.checked);
-            }
-          }}
-        ></VscodeCheckbox>
-        <div className={styles.rowSize}>
-          <VscodeLabel>Row size :</VscodeLabel>
-          <VscodeSingleSelect
-            tabIndex={0}
-            aria-label="Row size"
-            className={styles.rowSizeSelect}
-            onChange={(e) => {
-              if (e.target instanceof HTMLElement) {
-                const target = e.target as HTMLSelectElement;
-                onUpdateRowSize(target.value as RowSizeType);
-              }
-            }}
-          >
-            <VscodeOption aria-label="small" value="small" selected={rowSize === "small"}>
-              small
-            </VscodeOption>
-            <VscodeOption aria-label="normal" value="normal" selected={rowSize === "normal"}>
-              normal
-            </VscodeOption>
-            <VscodeOption aria-label="large" value="large" selected={rowSize === "large"}>
-              large
-            </VscodeOption>
-            <VscodeOption
-              aria-label="extra large"
-              value="extra large"
-              selected={rowSize === "extra large"}
-            >
-              extra large
-            </VscodeOption>
-          </VscodeSingleSelect>
-        </div>
-        <div className={styles.buttons}>
-          <VscodeButton
-            tabIndex={0}
-            aria-label="undo"
-            secondary
+      <div className={styles.headerRoot} role="toolbar" aria-label="ツールバー">
+        <div className={styles.group} role="group" aria-label="元に戻す・検索">
+          <ToolbarButton
+            label="undo"
+            title={withShortcut("元に戻す", "Mod+Z")}
             disabled={!isEnabledUndo}
-            onClick={() => onUndo()}
+            onClick={onUndo}
           >
-            <VscodeIcon name="discard" action-icon />
-          </VscodeButton>
-          <VscodeButton
-            tabIndex={0}
-            aria-label="redo"
-            secondary
+            <VscodeIcon name="discard" />
+          </ToolbarButton>
+          <ToolbarButton
+            label="redo"
+            title={withShortcut("やり直す", "Mod+Y")}
             disabled={!isEnabledRedo}
-            onClick={() => onRedo()}
+            onClick={onRedo}
           >
-            <VscodeIcon name="redo" action-icon />
-          </VscodeButton>
-          <VscodeButton
-            tabIndex={0}
-            aria-label="search"
-            aria-description="Search text"
-            secondary
-            onClick={() => onSearch()}
-          >
-            <VscodeIcon name="search" action-icon />
-          </VscodeButton>
-          {onToggleFilters && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="toggle filters"
-              aria-description="Toggle column filters"
-              secondary
-              onClick={() => onToggleFilters()}
-            >
-              <VscodeIcon name={showFilters ? "filter-filled" : "filter"} action-icon />
-            </VscodeButton>
-          )}
-          {onClearFilters && hasActiveFilters && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="clear filters"
-              aria-description="Clear all filters"
-              secondary
-              onClick={() => onClearFilters()}
-            >
-              <VscodeIcon name="clear-all" action-icon />
-            </VscodeButton>
-          )}
+            <VscodeIcon name="redo" />
+          </ToolbarButton>
+          <ToolbarButton label="search" title={withShortcut("検索", "Mod+F")} onClick={onSearch}>
+            <VscodeIcon name="search" />
+          </ToolbarButton>
+        </div>
+
+        <div className={styles.group} role="group" aria-label="行と列の操作">
           {onInsertRow && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="insert row"
-              aria-description="Insert row"
-              secondary
-              onClick={() => onInsertRow()}
+            <ToolbarButton
+              label="insert row"
+              title={withShortcut("行を追加（選択行の上。未選択なら末尾）", "Mod+Shift+I")}
+              onClick={onInsertRow}
             >
-              <VscodeIcon name="add" action-icon />
-              行を追加
-            </VscodeButton>
+              <VscodeIcon name="add" />行
+            </ToolbarButton>
           )}
           {onDeleteRow && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="delete row"
-              aria-description="Delete selected row"
-              secondary
+            <ToolbarButton
+              label="delete row"
+              title={withShortcut("選択した行を削除", "Mod+Shift+D")}
               disabled={!isRowSelected}
-              onClick={() => onDeleteRow()}
+              onClick={onDeleteRow}
             >
-              <VscodeIcon name="trash" action-icon />
-              行を削除
-            </VscodeButton>
+              <VscodeIcon name="trash" />行
+            </ToolbarButton>
           )}
           {onInsertColumn && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="insert column"
-              aria-description="Insert column"
-              secondary
-              onClick={() => onInsertColumn()}
+            <ToolbarButton
+              label="insert column"
+              title={withShortcut("列を追加（選択列の左。未選択なら末尾）", "Mod+Shift+L")}
+              onClick={onInsertColumn}
             >
-              <VscodeIcon name="add" action-icon />
-              列を追加
-            </VscodeButton>
+              <VscodeIcon name="add" />列
+            </ToolbarButton>
           )}
           {onDeleteColumn && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="delete column"
-              aria-description="Delete selected column"
-              secondary
+            <ToolbarButton
+              label="delete column"
+              title={withShortcut("選択した列を削除", "Mod+Shift+D")}
               disabled={!isColumnSelected}
-              onClick={() => onDeleteColumn()}
+              onClick={onDeleteColumn}
             >
-              <VscodeIcon name="trash" action-icon />
-              列を削除
-            </VscodeButton>
+              <VscodeIcon name="trash" />列
+            </ToolbarButton>
           )}
-          {onBulkEdit && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="bulk edit"
-              aria-description={`Bulk edit ${selectedCellsCount} cells`}
-              secondary
-              disabled={selectedCellsCount === 0}
-              onClick={() => onBulkEdit()}
-            >
-              <VscodeIcon name="edit" action-icon />
-              一括編集 ({selectedCellsCount})
-            </VscodeButton>
-          )}
-          {onClearSelection && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="clear selection"
-              aria-description="Clear cell selection"
-              secondary
-              disabled={selectedCellsCount === 0}
-              onClick={() => onClearSelection()}
-            >
-              <VscodeIcon name="close" action-icon />
-            </VscodeButton>
-          )}
+        </div>
+
+        <div className={styles.group} role="group" aria-label="クリップボードと一括編集">
           {onCopy && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="copy"
-              aria-description={`Copy ${selectedCellsCount} cells`}
-              secondary
+            <ToolbarButton
+              label="copy"
+              title={withShortcut(`選択中の${selectedCellsCount}セルをコピー`, "Mod+C")}
               disabled={selectedCellsCount === 0}
-              onClick={() => onCopy()}
+              onClick={onCopy}
             >
-              <VscodeIcon name="copy" action-icon />
-              コピー ({selectedCellsCount}セル)
-            </VscodeButton>
+              <VscodeIcon name="copy" />
+            </ToolbarButton>
           )}
           {onPaste && (
-            <VscodeButton
-              tabIndex={0}
-              aria-label="paste"
-              aria-description="Paste cells"
-              secondary
+            <ToolbarButton
+              label="paste"
+              title={withShortcut("貼り付け", "Mod+V")}
               disabled={selectedCellsCount === 0}
-              onClick={() => onPaste()}
+              onClick={onPaste}
             >
-              <VscodeIcon name="clippy" action-icon />
-              ペースト
-            </VscodeButton>
+              <VscodeIcon name="clippy" />
+            </ToolbarButton>
           )}
-          <VscodeButton
-            tabIndex={0}
-            aria-label="toggle alignment mode"
-            aria-description="Toggle cell alignment mode"
-            {...(isAlignmentModeEnabled ? {} : { secondary: true })}
+          {onBulkEdit && (
+            <ToolbarButton
+              label="bulk edit"
+              title={`選択中の${selectedCellsCount}セルを一括編集`}
+              disabled={selectedCellsCount === 0}
+              onClick={onBulkEdit}
+            >
+              <VscodeIcon name="edit" />
+            </ToolbarButton>
+          )}
+          {onClearSelection && (
+            <ToolbarButton
+              label="clear selection"
+              title="選択を解除"
+              disabled={selectedCellsCount === 0}
+              onClick={onClearSelection}
+            >
+              <VscodeIcon name="close" />
+            </ToolbarButton>
+          )}
+        </div>
+
+        <div className={styles.group} role="group" aria-label="表示">
+          {onToggleFilters && (
+            <ToolbarButton
+              label="toggle filters"
+              title={withShortcut("列のフィルターを表示・非表示", "Mod+Shift+H")}
+              pressed={showFilters}
+              onClick={onToggleFilters}
+            >
+              <VscodeIcon name={showFilters ? "filter-filled" : "filter"} />
+            </ToolbarButton>
+          )}
+          {onClearFilters && hasActiveFilters && (
+            <ToolbarButton
+              label="clear filters"
+              title="すべてのフィルターを解除"
+              onClick={onClearFilters}
+            >
+              <VscodeIcon name="clear-all" />
+            </ToolbarButton>
+          )}
+          <ToolbarButton
+            label="toggle alignment mode"
+            title="列の文字の配置を調整"
+            primary={isAlignmentModeEnabled}
+            pressed={isAlignmentModeEnabled}
             onClick={() => setAlignmentModeEnabled(!isAlignmentModeEnabled)}
           >
-            <VscodeIcon name="layout" action-icon />
-          </VscodeButton>
-        </div>
-        <div className={styles.apply}>
-          <VscodeButton
+            <VscodeIcon name="layout" />
+          </ToolbarButton>
+          <div className={styles.rowSize} title="行の高さ">
+            <span aria-hidden="true">行の高さ</span>
+            <VscodeSingleSelect
+              tabIndex={0}
+              aria-label="Row size"
+              className={styles.rowSizeSelect}
+              onChange={(e) => {
+                if (e.target instanceof HTMLElement) {
+                  const target = e.target as HTMLSelectElement;
+                  onUpdateRowSize(target.value as RowSizeType);
+                }
+              }}
+            >
+              {ROW_SIZE_OPTIONS.map((option) => (
+                <VscodeOption
+                  key={option.value}
+                  value={option.value}
+                  selected={rowSize === option.value}
+                >
+                  {option.label}
+                </VscodeOption>
+              ))}
+            </VscodeSingleSelect>
+          </div>
+          <VscodeCheckbox
+            className={styles.headerCheckbox}
+            label="1行目をヘッダーにする"
             tabIndex={0}
-            aria-label="save"
-            className={styles.applyButton}
-            onClick={(_e) => onClickApply()}
+            aria-label="1行目をヘッダーにする"
+            checked={!isIgnoreHeaderRow}
+            onChange={(e) => {
+              if (e.target instanceof HTMLElement) {
+                const target = e.target as HTMLInputElement;
+                onUpdateIgnoreHeaderRow(!target.checked);
+              }
+            }}
+          ></VscodeCheckbox>
+        </div>
+
+        <div className={styles.apply}>
+          <ToolbarButton
+            label="save"
+            title={withShortcut("保存", "Mod+S")}
+            primary
+            onClick={onClickApply}
           >
-            <VscodeIcon name="save" action-icon />
-            Save
-          </VscodeButton>
+            <VscodeIcon name="save" />
+            保存
+          </ToolbarButton>
         </div>
       </div>
       {onAlignmentChange && currentAlignment && isAlignmentModeEnabled && (

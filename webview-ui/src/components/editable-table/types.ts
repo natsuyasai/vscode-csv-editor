@@ -9,6 +9,8 @@ export interface EditableTableProps {
   theme: "light" | "dark";
   setCSVArray: (csv: Array<Array<string>>) => void;
   onApply: () => void;
+  /** 拡張機能から内容をまだ受け取っていない（空ファイルの案内を出さない） */
+  isLoading?: boolean;
 }
 
 /**
@@ -53,10 +55,14 @@ declare module "@tanstack/react-table" {
     handleFillStart?: (row: number, col: number) => void;
     handleFillMove?: (row: number, col: number) => void;
     handleFillEnd?: () => void;
+    /** フィルハンドルを出すセル（選択範囲の右下） */
+    fillHandleCell?: { row: number; col: number } | null;
     // 行の高さ取得
     getRowHeight?: (rowIndex: number) => number;
     // データ位置(row.index)から表示位置(ソート・フィルター後の並び)を取得
     getViewRowIndex?: (dataRowIndex: number) => number;
+    // 表示位置のセルが検索に一致しているか（現在の一致・その他の一致）
+    getSearchHighlight?: (row: number, col: number) => "current" | "match" | undefined;
   }
 }
 

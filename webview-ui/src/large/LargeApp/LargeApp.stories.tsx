@@ -204,7 +204,7 @@ export const SearchJump: Story = {
     await expect(await body.findByText("行 750000・列「name」")).toBeVisible();
 
     // 次へは直前に一致したセルを基準に探す
-    await userEvent.click(body.getByRole("button", { name: "Next search result" }));
+    await userEvent.click(body.getByRole("button", { name: "次の一致" }));
     await waitFor(() => expect(ext().sent("large/search")).toHaveLength(2));
     await expect(ext().last("large/search")).toMatchObject({
       from: 749_999,
