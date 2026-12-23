@@ -175,6 +175,36 @@
         "key": "ctrl+shift+h",
         "mac": "cmd+shift+h",
         "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+y",
+        "mac": "cmd+y",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+a",
+        "mac": "cmd+a",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+a",
+        "mac": "cmd+a",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
       }
     ]
   },

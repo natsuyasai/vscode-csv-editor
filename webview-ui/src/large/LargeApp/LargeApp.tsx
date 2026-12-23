@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from "react-dom";
 import { Search } from "../../components/header/Search";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
+import { installNativeTextShortcuts } from "../../utilities/nativeTextShortcuts";
 import { vscode } from "../../utilities/vscode";
 import { LargeModeBanner } from "../LargeModeBanner/LargeModeBanner";
 import { LargeQueryActions, LargeSnapshotNotice } from "../LargeQueryControls";
@@ -153,6 +154,7 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
     }
   }, [controller, enabled]);
   useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(() => installNativeTextShortcuts(window, { undoRedo: false }), []);
 
   // 受け手を付けた時点で、描画前に届いていたメッセージも順に処理される
   useEffect(() => messages.attach(handleMessage), [messages, handleMessage]);

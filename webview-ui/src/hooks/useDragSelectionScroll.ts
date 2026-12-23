@@ -70,12 +70,12 @@ export const useDragSelectionScroll = (options: UseDragSelectionScrollOptions) =
       const step = dragScrollStep(
         { x: e.clientX, y: e.clientY },
         {
-          left: left + stickyWidth,
+          left,
           top,
           right: left + container.clientWidth,
           bottom: top + container.clientHeight,
         },
-        headerRef.current?.offsetHeight ?? 0
+        { height: headerRef.current?.offsetHeight ?? 0, indexWidth: stickyWidth }
       );
       if (step.rows === 0 && step.cols === 0) {
         stop();

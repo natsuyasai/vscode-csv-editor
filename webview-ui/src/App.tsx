@@ -16,6 +16,7 @@ import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { commitActiveEdit } from "./utilities/activeEdit";
 import { CsvParseError, parseCsv } from "./utilities/csvFormat";
 import { diffRows } from "./utilities/diffRows";
+import { installNativeTextShortcuts } from "./utilities/nativeTextShortcuts";
 import { vscode } from "./utilities/vscode";
 
 /** 続けて編集したときに、拡張機能(TextDocument)へ送るのを待つデバウンス時間(ms) */
@@ -72,6 +73,8 @@ export default function App() {
   }, [cancelPendingSync, flushPendingOps]);
 
   useEffect(() => cancelPendingSync, [cancelPendingSync]);
+
+  useEffect(() => installNativeTextShortcuts(window, { undoRedo: true }), []);
 
   // タブの切り替えや閉じる操作で画面が隠れる前に、未送信の操作を送る
   useEffect(() => {
