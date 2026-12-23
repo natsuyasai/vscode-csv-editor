@@ -4,13 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from "react-dom";
 import { Search } from "../../components/header/Search";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
+import { installNativeTextShortcuts } from "../../utilities/nativeTextShortcuts";
 import { vscode } from "../../utilities/vscode";
 import { LargeModeBanner } from "../LargeModeBanner/LargeModeBanner";
 import { LargeQueryActions, LargeSnapshotNotice } from "../LargeQueryControls";
+import { LargeStatusBar } from "../LargeStatusBar";
 import type { CellPosition } from "../LargeTable/cellNavigation";
 import { LargeTable } from "../LargeTable/LargeTable";
 import { createHandleAllocator, createVscodeHandleStorage } from "../rowSource/handleAllocator";
 import { RemoteRowSource } from "../rowSource/RemoteRowSource";
+import { useRowSource } from "../rowSource/useRowSource";
 import styles from "./LargeApp.module.scss";
 import type { LargeMessageHub } from "./largeMessageHub";
 import {
@@ -44,10 +47,12 @@ const toIndexingRatio = (ratio: number): number | null => (ratio >= 1 ? null : r
  * - 検索・ソート・フィルタは拡張機能側で走査し、webview は LargeQueryController でジョブ（jobId・進捗・
  *   キャンセル・古い結果の無視）を管理する。ソート・フィルタの結果は適用した時点のスナップショットで、
  *   編集しても並べ直されない（注記と再適用ボタンを出す）。インデックス作成中は使えない
+ * - 表の下に行数・列数と選択しているセル数を出す（LargeStatusBar）
  * - 範囲のコピー・貼り付け（Ctrl+C / Ctrl+V）は表が処理する。上限（10万セル）を超えた・失敗したときの
  *   メッセージは表の上に出す
  * - キーボードショートカットは検索の Ctrl+F だけを登録する。特に Ctrl+Z / Ctrl+Y は処理も preventDefault /
  *   stopPropagation もせず、VSCode の Undo/Redo に委ねる（スパイク S1 の決定）。Ctrl+S も VSCode の保存に任せる
+ *   （編集欄は入力中の値を確定してから任せる）。保存の前の `large/flush` には `large/flushed` で応答する
  */
 export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) {
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +94,9 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
     return created;
   });
   const [allocateHandle] = useState(() => () => allocator.next());
+  // 行数・列名が変わったら、表の下の行数・列数を描き直す
+  useRowSource(source);
+  const [selectedCellCount, setSelectedCellCount] = useState(0);
 
   const handleMessage = useCallback(
     (message: LargeMessageToWebview) => {
@@ -115,6 +123,11 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
         case "large/searchResult":
           controller.handleMessage(message);
           break;
+        case "large/flush":
+          // 受け取った順に送るので、応答より前に送った編集は先に届く。
+          // 編集欄は確定しない（自動保存で入力中の欄が閉じないように。保存のキー操作は編集欄が確定する）
+          post({ type: "large/flushed", reqId: message.reqId });
+          break;
         case "large/invalidate":
           // 拡張機能が持つソート・フィルタの状態（query）が変わったときは、表示と注記を合わせる
           controller.handleMessage(message);
@@ -130,7 +143,7 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
           break;
       }
     },
-    [source, allocator, controller]
+    [source, allocator, controller, post]
   );
 
   const enabled = indexingRatio === null;
@@ -141,6 +154,7 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
     }
   }, [controller, enabled]);
   useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(() => installNativeTextShortcuts(window, { undoRedo: false }), []);
 
   // 受け手を付けた時点で、描画前に届いていたメッセージも順に処理される
   useEffect(() => messages.attach(handleMessage), [messages, handleMessage]);
@@ -222,9 +236,16 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
           query={tableQuery}
           jump={query.jump}
           onSelectionChange={handleSelectionChange}
+          onSelectedCellCountChange={setSelectedCellCount}
           onNotice={setNotice}
         />
       </main>
+      <LargeStatusBar
+        rowCount={source.rowCount}
+        columnCount={source.header.length}
+        viewApplied={query.snapshotNotice}
+        selectedCellCount={selectedCellCount}
+      />
       {searchOpen &&
         createPortal(
           <Search
@@ -232,7 +253,9 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
             statusText={searchStatusText(query, source.header)}
             machedCount={0}
             searchedSelectedItemIdx={0}
-            onSearch={(text) => controller.submitSearch(text, searchContext())}
+            onSearch={(text, direction) =>
+              controller.submitSearch(text, searchContext(), direction)
+            }
             onNext={() => controller.continueSearch("forward", searchContext())}
             onPrevious={() => controller.continueSearch("backward", searchContext())}
             onClose={() => setSearchOpen(false)}

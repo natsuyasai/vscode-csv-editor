@@ -5,12 +5,12 @@
     },
     "features": {
         "ghcr.io/devcontainers/features/node:1": {
-            "version": "20"
+            "version": "20",
+            "pnpmVersion": "12.26.0"
         },
         "git": {
             "version": "latest"
         }
-        // "ghcr.io/devcontainers-contrib/features/pnpm:2": {}
     },
     "customizations": {
         "vscode": {
@@ -30,7 +30,7 @@
             }
         }
     },
-    "postCreateCommand": "npm run install:all",
+    "postCreateCommand": "pnpm install",
     "remoteUser": "vscode",
     "updateRemoteUserUID": true,
     "mounts": [

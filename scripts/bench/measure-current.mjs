@@ -12,7 +12,7 @@
  *   node scripts/bench/generate-large-csv.mjs --size 100MB          # 先に CSV を生成する
  *   node scripts/bench/measure-current.mjs 10MB 50MB 100MB 200MB    # 引数は生成済みの "<size>" ラベル
  *   node scripts/bench/measure-current.mjs --file C:\path\to.csv    # 任意のファイルを測る
- * 前提: ルートと webview-ui で npm install 済み（esbuild と csv-parse を使う）。
+ * 前提: ルートと webview-ui で pnpm install 済み（esbuild と csv-parse を使う）。
  * 環境変数 HEAP_MB で子プロセスの --max-old-space-size を指定できる（既定は Node の既定値）。
  */
 import { spawnSync } from "node:child_process";

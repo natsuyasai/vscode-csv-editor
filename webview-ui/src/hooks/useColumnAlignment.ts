@@ -7,9 +7,13 @@ import { remapOnMove, shiftOnDelete, shiftOnInsert } from "@/utilities/indexKeyR
  * 各列の水平・垂直配置を管理する
  *
  * @param selectedColumnIndex - 現在選択されている列のインデックス
+ * @param lastSelectedColumnIndex - 複数列を選択している場合の末尾の列
  * @returns 配置管理の状態とハンドラー
  */
-export const useColumnAlignment = (selectedColumnIndex: number | null) => {
+export const useColumnAlignment = (
+  selectedColumnIndex: number | null,
+  lastSelectedColumnIndex: number | null = selectedColumnIndex
+) => {
   const [columnAlignments, setColumnAlignments] = useState<Record<number, CellAlignment>>({});
 
   /**
@@ -19,12 +23,15 @@ export const useColumnAlignment = (selectedColumnIndex: number | null) => {
     (alignment: CellAlignment) => {
       if (selectedColumnIndex === null) return;
 
-      setColumnAlignments((prev) => ({
-        ...prev,
-        [selectedColumnIndex]: alignment,
-      }));
+      setColumnAlignments((prev) => {
+        const next = { ...prev };
+        for (let c = selectedColumnIndex; c <= (lastSelectedColumnIndex ?? c); c++) {
+          next[c] = alignment;
+        }
+        return next;
+      });
     },
-    [selectedColumnIndex]
+    [selectedColumnIndex, lastSelectedColumnIndex]
   );
 
   /**

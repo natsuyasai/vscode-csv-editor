@@ -1,127 +1,30 @@
 ---
-description: "Storybook駆動でUI開発を行う（Story-Firstワークフロー）"
+description: "Storybook駆動でUI開発を行う（Story-Firstワークフロー）。Reactコンポーネントの新規作成・修正時に使う"
 user-invocable: true
-arg: "開発対象のコンポーネント名や機能の説明"
+argument-hint: "開発対象のコンポーネント名や機能の説明"
 ---
 
 # Storybook駆動UI開発
 
-CLAUDE.mdの「UI開発前にStorybook MCP呼び出し」を手順化したワークフローです。
+Storybook MCP が使える場合はその指示を先に取得する（条件は CLAUDE.md「開発原則」）。使えない場合も以下の規約に従う。
 
-## ワークフロー
+## 進め方
 
-### Step 1: Storybook MCP の確認
+コンポーネントより先に Story と play function を書き、失敗を確認してから実装する。既存コンポーネントの修正でも、先に Story を追加・更新する。
 
-UI/フロントエンド/React開発を開始する前に、Storybook MCPサーバーの利用可能性を確認する。
+## 規約
 
-**MCP利用可能な場合:**
+- 新規コンポーネントは、本体 / `<Name>.module.scss` / `<Name>.stories.tsx` / `<Name>.spec.tsx` を同じディレクトリに置く。置き場所と構成は近くの既存コンポーネントに合わせる。
+- 新しく書く Story には `play` を付け、Story 名（`name`）は日本語にする。
+- ライト / ダーク両テーマの Story を用意する。`data-theme` を付けた `div` の decorator で包む（ダークは `backgroundColor: "#1e1e1e"` も指定）。
+- 色は VSCode のテーマ変数（CSS 変数）を使う。
 
-- MCPサーバーからの指示に従って開発を進める
+## 参考
 
-**MCP利用不可の場合（フォールバック）:**
+- `webview-ui/src/large/LargeModeBanner/LargeModeBanner.stories.tsx` — テーマ別 Story と play function
+- `webview-ui/src/components/header/Header.stories.tsx` — コンポーネント Story
+- `webview-ui/src/App.*.stories.tsx` — アプリ全体の結合テスト（ヘルパーは `@/test-utils/appStoryUtils`）
 
-- 以下のStory-First開発手順に従う
+## テスト実行
 
-### Step 2: Story-First開発
-
-#### 2a. 既存コンポーネントの修正
-
-1. 対象コンポーネントの既存Storyを確認する（対象コードと同じディレクトリ `webview-ui/src/components/<dir>/<Name>.stories.tsx`）
-2. 必要に応じて新しいStoryバリエーションを追加
-3. Storyのplay functionでインタラクションテストを記述
-4. コンポーネントを修正
-5. Storybookテストを実行して確認
-
-#### 2b. 新規コンポーネントの作成
-
-1. `/component-create <コンポーネント名>` スキルを使用してテンプレートを生成
-2. Story（`webview-ui/src/components/<dir>/<Name>.stories.tsx`、対象コードと同じ場所）を先に完成させる
-3. play functionでユーザーインタラクションを定義
-4. コンポーネントを実装してStoryが動くようにする
-5. テーマバリエーション（Light/Dark）のStoryを追加
-
-### Step 3: テーマバリエーション
-
-すべてのコンポーネントStoryには、以下のテーマバリエーションを含めること:
-
-```tsx
-export const LightTheme: Story = {
-  args: {
-    /* props */
-  },
-  decorators: [
-    (Story) => (
-      <div data-theme="light">
-        <Story />
-      </div>
-    ),
-  ],
-  name: "ライトテーマ",
-};
-
-export const DarkTheme: Story = {
-  args: {
-    /* props */
-  },
-  decorators: [
-    (Story) => (
-      <div data-theme="dark" style={{ backgroundColor: "#1e1e1e" }}>
-        <Story />
-      </div>
-    ),
-  ],
-  name: "ダークテーマ",
-};
-```
-
-### Step 4: play function（必須）
-
-すべてのStoryには `play` functionを含めること。参考パターン:
-
-```tsx
-play: async ({ canvasElement, args }) => {
-  const canvas = within(canvasElement);
-
-  // 要素が表示されることを確認
-  await waitFor(async () => {
-    await expect(canvas.getByText("テキスト")).toBeInTheDocument();
-  });
-
-  // ユーザーインタラクション
-  await userEvent.click(canvas.getByRole("button"));
-
-  // コールバックが呼ばれたことを検証
-  await expect(args.onClick).toHaveBeenCalledTimes(1);
-},
-```
-
-### Step 5: テスト実行
-
-```bash
-cd ./webview-ui
-
-# Storybookテスト
-npm run test:story
-
-# ユニットテスト
-npm run test:unit
-```
-
-## Storyのimport規約
-
-```tsx
-// 外部パッケージ
-import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within, waitFor, fireEvent } from "storybook/test";
-// ローカルインポート
-import { Component } from "@/components/<dir>/Component";
-```
-
-- グループ間の空行は不要
-- 同グループ内はアルファベット順
-- Story/テスト共通ヘルパーは `@/test-utils/`（例: `@/test-utils/appStoryUtils`）からインポート
-
-## 参考Story
-
-- `webview-ui/src/components/header/Header.stories.tsx` — コンポーネント Story（play function・テーマバリエーション）
-- `webview-ui/src/App.Basic.stories.tsx` 他 `App.*.stories.tsx` — アプリ全体の機能結合テスト（play function）
+`webview-ui` で `timeout 900 pnpm exec vitest --project storybook --run`（初回は `pnpm exec playwright install chromium`）。

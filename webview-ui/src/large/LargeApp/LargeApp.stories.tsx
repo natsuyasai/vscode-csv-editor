@@ -204,13 +204,79 @@ export const SearchJump: Story = {
     await expect(await body.findByText("行 750000・列「name」")).toBeVisible();
 
     // 次へは直前に一致したセルを基準に探す
-    await userEvent.click(body.getByRole("button", { name: "Next search result" }));
+    await userEvent.click(body.getByRole("button", { name: "次の一致" }));
     await waitFor(() => expect(ext().sent("large/search")).toHaveLength(2));
     await expect(ext().last("large/search")).toMatchObject({
       from: 749_999,
       fromCol: 1,
       direction: "forward",
     });
+  },
+};
+
+/** 検索欄の語を置き換える */
+const retype = async (query: string) => {
+  const input = document.body.querySelector("vscode-textfield")?.shadowRoot?.querySelector("input");
+  if (!input) throw new Error("検索欄の input が無い");
+  // Shadow DOM の中の input は clear できないため、全体を選択して上書きする
+  await userEvent.type(input, query, {
+    initialSelectionStart: 0,
+    initialSelectionEnd: input.value.length,
+  });
+};
+
+export const SearchBackwardAfterChange: Story = {
+  name: "検索語を変えた直後の Shift+Enter・前の一致は後方に探す",
+  play: async ({ canvasElement }) => {
+    await waitForFirstRows(canvasElement);
+    const body = await searchFor("abc");
+    const searches = () => ext().sent("large/search");
+    /** 直前の検索に一致なしと返し、次の検索を送れるようにする */
+    const finish = () => ext().found(ext().last("large/search").jobId, null);
+    const expectSearch = async (count: number, query: string, direction: string) => {
+      await waitFor(() => expect(searches()).toHaveLength(count));
+      await expect(ext().last("large/search")).toMatchObject({ query, direction });
+      finish();
+    };
+    await expectSearch(1, "abc", "forward");
+
+    await retype("def");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    await expectSearch(2, "def", "backward");
+
+    await retype("ghi");
+    await userEvent.click(body.getByRole("button", { name: "前の一致" }));
+    await expectSearch(3, "ghi", "backward");
+
+    await retype("jkl");
+    await userEvent.click(body.getByRole("button", { name: "次の一致" }));
+    await expectSearch(4, "jkl", "forward");
+
+    await retype("mno");
+    await userEvent.keyboard("{Shift>}{F3}{/Shift}");
+    await expectSearch(5, "mno", "backward");
+
+    await retype("pqr");
+    await userEvent.keyboard("{Enter}");
+    await expectSearch(6, "pqr", "forward");
+  },
+};
+
+export const StatusBarBelowTable: Story = {
+  name: "表の下の行数・列数と選択セル数",
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitForFirstRows(canvasElement);
+    const bar = canvas.getByRole("group", { name: "ステータスバー" });
+    await expect(bar).toHaveTextContent(`${String(MILLION)} 行 × 3 列`);
+
+    await userEvent.click(canvas.getByRole("rowheader", { name: "2" }));
+    await waitFor(() => expect(bar).toHaveTextContent("選択: 3 セル"));
+    // 表の下にあり、画面に収まっている
+    const table = scroller(canvasElement).getBoundingClientRect();
+    const box = bar.getBoundingClientRect();
+    await expect(box.top).toBeGreaterThanOrEqual(table.bottom - 1);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 1);
   },
 };
 

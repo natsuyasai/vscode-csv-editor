@@ -1,5 +1,5 @@
 import { CellContext } from "@tanstack/react-table";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { EditableTableFeatures } from "@/components/editable-table/tableFeatures";
@@ -17,7 +17,7 @@ const createMockProps = (
     options: {
       meta: {
         updateData: vi.fn(),
-        selectedCells: new Set(),
+        isCellSelected: () => false,
         handleCellMouseDown: vi.fn(),
         handleCellMouseEnter: vi.fn(),
         handleCellMouseUp: vi.fn(),
@@ -93,7 +93,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -158,7 +158,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -197,7 +197,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -238,7 +238,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -270,13 +270,38 @@ describe("EditableCell", () => {
     });
   });
 
+  it("フィルハンドルは、フィルハンドルを出すセルにだけ表示する", () => {
+    const renderWithHandleAt = (row: number) =>
+      render(
+        <EditableCell
+          {...createMockProps({
+            table: {
+              options: {
+                meta: {
+                  isCellSelected: (r: number, c: number) => r === 0 && c === 0,
+                  fillHandleCell: { row, col: 0 },
+                },
+              },
+              getRowModel: () => ({ rows: [{ index: 0 }] }),
+            } as never,
+          })}
+        />
+      );
+
+    renderWithHandleAt(1);
+    expect(screen.queryByLabelText("Auto fill handle")).not.toBeInTheDocument();
+    cleanup();
+    renderWithHandleAt(0);
+    expect(screen.getByLabelText("Auto fill handle")).toBeInTheDocument();
+  });
+
   it("should render with selected state", () => {
-    const selectedCells = new Set(["0-0"]);
     const props = createMockProps({
       table: {
         options: {
           meta: {
-            selectedCells,
+            isCellSelected: (row: number, col: number) => row === 0 && col === 0,
+            fillHandleCell: { row: 0, col: 0 },
             updateData: vi.fn(),
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
@@ -379,5 +404,40 @@ describe("EditableCell", () => {
 
       expect(await screen.findByRole("textbox")).toHaveValue("");
     });
+  });
+});
+
+describe("EditableCell 行の高さ", () => {
+  it("表示位置がデータ位置と違っても、行の高さはデータ位置で取得する", () => {
+    // ソート中: データ位置2の行が先頭(表示位置0)に表示されている
+    const getRowHeight = vi.fn((dataRowIndex: number) => (dataRowIndex === 2 ? 100 : 40));
+    const props = createMockProps({
+      row: { index: 2 } as never,
+      table: {
+        options: {
+          meta: { getViewRowIndex: () => 0, getRowHeight },
+        },
+        getRowModel: () => ({ rows: [{ index: 2 }, { index: 0 }, { index: 1 }] }),
+      } as never,
+    });
+
+    render(<EditableCell {...props} />);
+
+    expect(screen.getByRole("button")).toHaveStyle({ height: "100px" });
+  });
+});
+
+describe("EditableCell 編集開始キー", () => {
+  it.each([
+    ["Enter", "{Enter}"],
+    ["Space", " "],
+  ])("%sで編集を始めても、値に改行や空白が足されない", async (_name, key) => {
+    const user = userEvent.setup();
+    render(<EditableCell {...createMockProps()} />);
+
+    screen.getByRole("button").focus();
+    await user.keyboard(key);
+
+    expect(screen.getByRole("textbox")).toHaveValue("test value");
   });
 });

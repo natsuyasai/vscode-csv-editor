@@ -12,6 +12,7 @@ type HeaderProps = {
 
 vi.mock("@vscode-elements/react-elements", () => ({
   VscodeDivider: () => null,
+  VscodeButton: () => null,
 }));
 vi.mock("../header/Header", () => ({
   Header: (p: HeaderProps) => (

@@ -37,7 +37,7 @@ vi.mock("@/components/header/Search", () => ({
   }: {
     statusText?: string;
     canNavigate?: boolean;
-    onSearch: (text: string) => void;
+    onSearch: (text: string, direction: "forward" | "backward") => void;
     onNext: () => void;
     onPrevious: () => void;
     onClose: () => void;
@@ -48,7 +48,7 @@ vi.mock("@/components/header/Search", () => ({
         aria-label="Search text input"
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            onSearch(e.currentTarget.value);
+            onSearch(e.currentTarget.value, e.shiftKey ? "backward" : "forward");
           }
         }}
       />
@@ -448,6 +448,92 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     Then("編集しても並び替え・絞り込みは再実行されないという注記は表示されない", () => {
       expect(screen.queryByText(/編集しても並び替え・絞り込みは再実行されません/)).toBeNull();
       expect(screen.queryByRole("button", { name: "再適用" })).toBeNull();
+    });
+  });
+
+  const statusBar = () => screen.getByRole("group", { name: "ステータスバー" });
+  const changeQueryAndPress = (query: string, shiftKey: boolean) => {
+    fireEvent.change(searchbox(), { target: { value: query } });
+    act(() => {
+      fireEvent.keyDown(searchbox(), { key: "Enter", shiftKey });
+    });
+  };
+
+  Scenario(
+    "検索語を変えた直後の Shift+Enter は後方に探し、その後の Enter は前方に探す",
+    ({ Given, When, Then }) => {
+      Given("100万行の大容量ファイルで「abc」が50万行目の「name」列に一致している", () => {
+        open();
+        openSearchAndSubmit("abc");
+        ext.found(ext.last("large/search").jobId, { row: 499_999, col: 1 });
+      });
+      When("検索語を「xyz」に変えて Shift+Enter を押す", () => changeQueryAndPress("xyz", true));
+      Then("50万行目から後方に「xyz」を探す検索が要求される", () => {
+        expect(ext.last("large/search")).toEqual({
+          type: "large/search",
+          jobId: 2,
+          query: "xyz",
+          from: 499_999,
+          direction: "backward",
+        });
+      });
+      When("検索語を「abc」に変えて Enter を押す", () => changeQueryAndPress("abc", false));
+      Then("50万行目から前方に「abc」を探す検索が要求される", () => {
+        expect(ext.last("large/search")).toMatchObject({
+          query: "abc",
+          from: 499_999,
+          direction: "forward",
+        });
+      });
+    }
+  );
+
+  Scenario(
+    "表の下に行数と列数を表示し、絞り込み中は表示している行数を出す",
+    ({ Given, When, Then, And }) => {
+      Given("100万行の大容量ファイルを開いている", () => open());
+      Then("表の下に全体の行数と列数が表示される", () => {
+        expect(statusBar()).toHaveTextContent("1000000 行 × 2 列");
+        expect(statusBar()).not.toHaveTextContent("表示");
+      });
+      When("フィルタ行を表示する", () => click(filterRowToggle()));
+      And("列「name」のフィルタに「abc」を入力して絞り込みが完了する", () => {
+        vi.useFakeTimers();
+        typeFilter("name", "abc");
+        act(() => {
+          vi.advanceTimersByTime(FILTER_DEBOUNCE_MS);
+        });
+        vi.useRealTimers();
+        ext.complete("filter", ext.last("large/filter").jobId, 120);
+      });
+      Then("表の下に表示している行数と列数が表示される", () => {
+        expect(statusBar()).toHaveTextContent("表示 120 行 × 2 列");
+      });
+    }
+  );
+
+  Scenario("表の下に選択しているセルの数を表示する", ({ Given, When, Then }) => {
+    Given("100万行の大容量ファイルを開いている", () => open());
+    When("2行目の「name」列のセルをクリックする", () => clickCell(cellOf(2, "name")));
+    Then("表の下に選択しているセルの数は表示されない", () => {
+      expect(statusBar()).not.toHaveTextContent("選択");
+    });
+    When("4行目の「name」列のセルを Shift を押しながらクリックする", () => {
+      act(() => {
+        fireEvent.mouseDown(cellOf(4, "name"), { shiftKey: true });
+        fireEvent.mouseUp(cellOf(4, "name"));
+      });
+    });
+    Then("表の下に3セルを選択していると表示される", () => {
+      expect(statusBar()).toHaveTextContent("選択: 3 セル");
+    });
+    When("全体を選択する", () => {
+      act(() => {
+        fireEvent.keyDown(cellOf(4, "name"), { key: "a", ctrlKey: true });
+      });
+    });
+    Then("表の下に200万セルを選択していると表示される", () => {
+      expect(statusBar()).toHaveTextContent("選択: 2,000,000 セル");
     });
   });
 

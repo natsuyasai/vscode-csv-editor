@@ -22,7 +22,8 @@ export interface LargeCellEditorProps {
  * 大容量モードの表のセル・ヘッダーの編集欄（通常モードの EditableCell と同じキー操作）。
  * - Enter で確定（セルは下へ移る。Shift+Enter はセル内の改行）、Tab / Shift+Tab で確定して左右へ移る
  * - Esc でキャンセル。IME の変換中のキーは使わない
- * - Ctrl+Z などの修飾キーの組み合わせは処理も既定動作の抑止もしない（VSCode の Undo に委ねる）
+ * - Ctrl+Z などの修飾キーの組み合わせは処理も既定動作の抑止もしない（VSCode の Undo に委ねる）。
+ *   Ctrl+S（macOS は Cmd）は入力中の値を確定してから、同じく VSCode の保存に委ねる
  * 入力中の値は表（LargeTable）が持つため、行がスクロールで表示範囲から外れても失われない
  */
 export function LargeCellEditor({
@@ -63,7 +64,11 @@ export function LargeCellEditor({
     if (isImeComposing(e)) {
       return;
     }
-    if (e.key === "Enter" && !(multiline && e.shiftKey) && !e.altKey) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+      // 入力中の値を確定して（操作はすぐに送られる）、保存は VSCode に任せる。
+      // 既定の動作も伝播も止めない（VSCode がキーを受け取って保存する）
+      onCommit("stay");
+    } else if (e.key === "Enter" && !(multiline && e.shiftKey) && !e.altKey) {
       e.preventDefault();
       onCommit(multiline && !e.ctrlKey && !e.metaKey ? "down" : "stay");
     } else if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {

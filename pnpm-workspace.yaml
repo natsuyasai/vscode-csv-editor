@@ -1,0 +1,12 @@
+packages:
+  - webview-ui
+
+allowBuilds:
+  "@parcel/watcher": true
+  "@vscode/vsce-sign": true
+  esbuild: true
+  unrs-resolver: true
+
+permissions:
+  "@tanstack/react-table":
+    skills: false

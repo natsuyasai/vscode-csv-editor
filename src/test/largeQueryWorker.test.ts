@@ -8,14 +8,12 @@ import * as path from "path";
 
 import { RowStore } from "../shared/large/rowStore";
 import { stringifyRow } from "../shared/csv/rowCodec";
+import { compareCellValues } from "../shared/sort/cellSort";
 import {
-  detectSortKind,
   normalizeFilters,
   normalizeSearchQuery,
   rowMatchesFilters,
   searchRows,
-  sortKey,
-  sortOrder,
   type FilterCondition,
   type SearchDirection,
   type SortDirection,
@@ -116,10 +114,9 @@ suite("検索・ソート・フィルタの走査とワーカー", function () {
     if (!sort) {
       return kept;
     }
-    const values = kept.map((h) => rowOf(h)[sort.column] ?? "");
-    const kind = detectSortKind(values);
-    const keys = values.map((v) => sortKey(v, kind));
-    return sortOrder(keys, sort.direction).map((i) => kept[i]);
+    const valueOf = (h: number) => rowOf(h)[sort.column] ?? "";
+    // Array.prototype.sort は安定なので、同じ順位はフィルタ後の並びのまま
+    return [...kept].sort((a, b) => compareCellValues(valueOf(a), valueOf(b), sort.direction));
   };
 
   test("表示順はフィルタ（AND・部分一致）→ ソート（安定）で作り、編集した行・追加行は編集後の内容で扱う", async () => {

@@ -6,7 +6,7 @@ import { EditableTable } from "@/components/editable-table/EditableTable";
  * ライブラリ（@tanstack/react-table）更新前後で、実ブラウザでのソートの切り替えと
  * 列幅のドラッグ変更の結果が変わらないことを確かめる。
  *
- * データ順: a(3), b(9), c(1), d(2)（ソートは文字列比較になるため1桁の数値に揃えている）
+ * データ順: a(3), b(9), c(1), d(2)
  */
 const meta = {
   title: "components/editable-table/EditableTable/TableBehavior",
@@ -44,7 +44,7 @@ const viewOrder = (canvasElement: HTMLElement) =>
 /** ソート表示（🔼/🔽）を除いた見出しが name のヘッダーセル */
 const headerThOf = (canvasElement: HTMLElement, name: string) => {
   const th = Array.from(canvasElement.querySelectorAll<HTMLElement>("thead th")).find(
-    (el) => (el.textContent ?? "").replace(/ [🔼🔽]/u, "").trim() === name
+    (el) => (el.textContent ?? "").replace(/[↕🔼🔽]/u, "").trim() === name
   );
   if (!th) throw new Error(`header ${name} not found`);
   return th;

@@ -15,7 +15,7 @@ import { WebviewTap, waitFor } from "./helpers/webviewTap";
 /**
  * 大容量モードでの閲覧（largeView.feature）。
  * 実際に読み込まれた拡張機能（dist）の大容量モードを `vscode.openWith` で開き、
- * 実際の webview（`npm run build:webview` 済みの webview-ui/build）とのやり取りを観測する。
+ * 実際の webview（`pnpm run build:webview` 済みの webview-ui/build）とのやり取りを観測する。
  * - 「画面が要求した行」は、実際の webview の RemoteRowSource / LargeTable が送った `large/getRows`
  * - webview の DOM は拡張ホストから見えないため、表示の確認は webview へ届いたメッセージまで。
  *   届いた内容を表示すること（バナー・表・スクロール）は webview 側のテスト（LargeTable.feature 等）で確かめる
@@ -253,9 +253,8 @@ suite("大容量モードでの閲覧", function () {
       "行・列のドラッグ&ドロップによる並び替え",
       "オートフィル",
       "列の配置（左・中央・右揃え）",
-      "行の高さ・列幅の変更",
+      "行の高さの変更",
       "ヘッダー行を無視する設定（Ignore Header Row）",
-      "行・列の全体選択",
       "一括編集",
       "検索の一致件数の表示・すべての一致の強調",
     ]);

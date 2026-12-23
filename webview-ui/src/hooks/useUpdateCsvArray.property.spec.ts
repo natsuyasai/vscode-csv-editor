@@ -202,6 +202,9 @@ describe("useUpdateCsvArray - Property-Based Tests", () => {
             const maxRowIndex = Math.max(0, csvArray.length - 2);
             const rowIndex = fc.sample(fc.integer({ min: 0, max: maxRowIndex }), 1)[0];
             const colIndex = fc.sample(fc.integer({ min: 0, max: csvArray[0].length - 1 }), 1)[0];
+            // 値が変わらない更新は書き換えない（useUpdateCsvArray.unchanged.spec.ts で検証する）
+            fc.pre(csvArray[rowIndex + 1][colIndex] !== newValue);
+            setCSVArray.mockClear();
 
             act(() => hooks.result.current.updateCell(rowIndex, colIndex, newValue));
 
@@ -226,6 +229,8 @@ describe("useUpdateCsvArray - Property-Based Tests", () => {
           const hooks = renderHook(() => useUpdateCsvArray(csvArray, setCSVArray, true));
           const rowIndex = fc.sample(fc.integer({ min: 0, max: csvArray.length - 1 }), 1)[0];
           const colIndex = fc.sample(fc.integer({ min: 0, max: csvArray[0].length - 1 }), 1)[0];
+          fc.pre(csvArray[rowIndex][colIndex] !== newValue);
+          setCSVArray.mockClear();
 
           act(() => hooks.result.current.updateCell(rowIndex, colIndex, newValue));
 

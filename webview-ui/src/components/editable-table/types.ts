@@ -9,6 +9,8 @@ export interface EditableTableProps {
   theme: "light" | "dark";
   setCSVArray: (csv: Array<Array<string>>) => void;
   onApply: () => void;
+  /** 拡張機能から内容をまだ受け取っていない（空ファイルの案内を出さない） */
+  isLoading?: boolean;
 }
 
 /**
@@ -28,11 +30,19 @@ declare module "@tanstack/react-table" {
   > {
     /* eslint-enable @typescript-eslint/no-unused-vars */
     updateData?: (rowIndex: number, columnId: string, value: string) => void;
-    selectedRowIndex?: number | null;
-    setSelectedRowIndex?: (index: number | null) => void;
-    selectedCells?: Set<string>;
+    /** 行(データ位置)の右クリックメニューを開く */
+    openRowContextMenu?: (rowIndex: number, top: number, left: number) => void;
+    /** 表示位置の行が選択範囲に含まれるか */
+    isRowInSelection?: (row: number) => boolean;
+    /** 表示位置のセルが選択範囲に含まれるか */
+    isCellSelected?: (row: number, col: number) => boolean;
+    selectedCount?: number;
+    /** アクティブセル（表示位置） */
     focusedCell?: { row: number; col: number } | null;
-    setFocusedCell?: (cell: { row: number; col: number } | null) => void;
+    /** セルがDOMのフォーカスを受け取ったことを伝える */
+    activateCell?: (row: number, col: number) => void;
+    /** セル(表示位置)の編集を確定した後に移動する */
+    moveAfterEdit?: (row: number, col: number, move: "down" | "next" | "previous") => void;
     clearSelection?: () => void;
     handleCellMouseDown?: (row: number, col: number) => void;
     handleCellMouseEnter?: (row: number, col: number) => void;
@@ -45,10 +55,14 @@ declare module "@tanstack/react-table" {
     handleFillStart?: (row: number, col: number) => void;
     handleFillMove?: (row: number, col: number) => void;
     handleFillEnd?: () => void;
+    /** フィルハンドルを出すセル（選択範囲の右下） */
+    fillHandleCell?: { row: number; col: number } | null;
     // 行の高さ取得
     getRowHeight?: (rowIndex: number) => number;
     // データ位置(row.index)から表示位置(ソート・フィルター後の並び)を取得
     getViewRowIndex?: (dataRowIndex: number) => number;
+    // 表示位置のセルが検索に一致しているか（現在の一致・その他の一致）
+    getSearchHighlight?: (row: number, col: number) => "current" | "match" | undefined;
   }
 }
 
@@ -73,7 +87,7 @@ export interface DraggableHeaderCellProps {
   onColumnReorder: (sourceIndex: number, targetIndex: number) => void;
   onSort?: (event: unknown) => void;
   onDoubleClick?: () => void;
-  onColumnSelect?: (columnIndex: number) => void;
+  onColumnSelect?: (columnIndex: number, extend: boolean) => void;
   onFocusChange?: (isFocused: boolean) => void;
   isSelected: boolean;
 }
@@ -83,7 +97,8 @@ export interface DraggableHeaderCellProps {
  */
 export interface RowIndexCellProps extends CellContext<EditableTableFeatures, RowData, unknown> {
   isSelected: boolean;
-  onSelect: () => void;
+  /** shiftKey が true なら、選択を始めた行からこの行まで広げる */
+  onSelect: (e?: { shiftKey: boolean }) => void;
   /** true の間は行のドラッグ&ドロップによる並び替えを無効にする（ソート・フィルター適用中） */
   isDragDisabled?: boolean;
   onRowReorder?: (sourceIndex: number, targetIndex: number) => void;

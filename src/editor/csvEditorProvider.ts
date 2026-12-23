@@ -46,7 +46,8 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
       {
         webviewOptions: {
           enableFindWidget: false,
-          retainContextWhenHidden: false,
+          // タブを切り替えても Undo 履歴・選択・スクロール位置・ソート・列幅などを失わないようにする
+          retainContextWhenHidden: true,
         },
         supportsMultipleEditorsPerDocument: false, // 同一ドキュメントに対して複数のエディタをサポートするかどうか
       }

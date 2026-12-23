@@ -133,54 +133,7 @@ export const ColumnSelection: Story = {
 };
 
 /**
- * ソート機能（クリック後500ms待機）
- */
-const SortOnClickWrapper = () => {
-  const [sortCalled, setSortCalled] = useState(false);
-
-  return (
-    <div>
-      <DraggableHeaderCell
-        columnIndex={0}
-        onColumnReorder={() => console.log("Reordered")}
-        onSort={() => setSortCalled(true)}
-        isSelected={true}
-      >
-        Click to sort (500ms delay)
-      </DraggableHeaderCell>
-      {sortCalled && <div data-testid="sort-indicator">Sorted!</div>}
-    </div>
-  );
-};
-
-export const SortOnClick: Story = {
-  args: {
-    columnIndex: 0,
-    children: "Placeholder",
-    onColumnReorder: () => console.log("Reordered"),
-    isSelected: false,
-  },
-  render: () => <SortOnClickWrapper />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const cell = canvas.getByRole("button");
-
-    // フォーカスを当てる
-    await userEvent.click(cell);
-
-    // クリック
-    await userEvent.click(cell);
-
-    // 500ms待機
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    // ソートが呼ばれることを確認
-    await expect(canvas.getByTestId("sort-indicator")).toBeInTheDocument();
-  },
-};
-
-/**
- * ダブルクリックでソートをキャンセル
+ * ダブルクリックは編集を始め、ソートしない
  */
 const DoubleClickToEditWrapper = () => {
   const [doubleClicked, setDoubleClicked] = useState(false);
@@ -215,17 +168,10 @@ export const DoubleClickToEdit: Story = {
     const canvas = within(canvasElement);
     const cell = canvas.getByRole("button");
 
-    // フォーカスを当てる
-    await userEvent.click(cell);
-
-    // ダブルクリック
     await userEvent.dblClick(cell);
 
-    // onDoubleClickが呼ばれることを確認
     await expect(canvas.getByTestId("double-click-indicator")).toBeInTheDocument();
-
-    // 500ms待ってもソートは実行されない
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // ソートは見出しのソートボタンで行うため、クリックでは呼ばれない
     await expect(canvas.queryByTestId("sort-indicator")).not.toBeInTheDocument();
   },
 };

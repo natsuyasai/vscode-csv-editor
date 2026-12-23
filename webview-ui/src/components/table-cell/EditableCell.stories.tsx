@@ -44,7 +44,7 @@ const createMockProps = (
         updateData: (rowIndex: number, columnId: string, newValue: string) => {
           console.log(`Updated [${rowIndex}][${columnId}] = "${newValue}"`);
         },
-        selectedCells: new Set(),
+        isCellSelected: () => false,
       },
     },
   } as never,
@@ -91,7 +91,7 @@ export const Selected: Story = {
     table: {
       options: {
         meta: {
-          selectedCells: new Set(["0-0"]),
+          isCellSelected: (row: number, col: number) => row === 0 && col === 0,
           updateData: () => {},
         },
       },

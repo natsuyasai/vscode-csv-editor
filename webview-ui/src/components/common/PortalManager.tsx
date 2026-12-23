@@ -1,18 +1,8 @@
 import { FC, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { HeaderCelContextMenu } from "@/components/header/HeaderCelContextMenu";
-import { Search } from "@/components/header/Search";
+import { Search, type SearchProps } from "@/components/header/Search";
 import { RowContextMenu } from "@/components/table-row/RowContextMenu";
-
-interface SearchProps {
-  isMatching?: boolean;
-  machedCount: number;
-  searchedSelectedItemIdx: number;
-  onSearch: (text: string) => void;
-  onNext: () => void;
-  onPrevious: () => void;
-  onClose: () => void;
-}
 
 interface ContextMenuProps {
   itemIdx: number;
@@ -21,6 +11,8 @@ interface ContextMenuProps {
 }
 
 interface RowContextMenuComponentProps {
+  /** 対象の行数 */
+  count?: number;
   isContextMenuOpen: boolean;
   menuRef: RefObject<HTMLElement | null>;
   contextMenuProps: ContextMenuProps | null;
@@ -30,6 +22,8 @@ interface RowContextMenuComponentProps {
 }
 
 interface HeaderContextMenuComponentProps {
+  /** 対象の列数 */
+  count?: number;
   isContextMenuOpen: boolean;
   menuRef: RefObject<HTMLElement | null>;
   contextMenuProps: ContextMenuProps | null;

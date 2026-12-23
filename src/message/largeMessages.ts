@@ -81,7 +81,9 @@ export type LargeMessageToExtension =
       direction: LargeSearchDirection;
     }
   | { type: "large/cancel"; jobId: number }
-  | { type: "large/getRange"; reqId: number; range: LargeRange };
+  | { type: "large/getRange"; reqId: number; range: LargeRange }
+  /** `large/flush` への応答。これより前に送ったメッセージは、拡張機能にすべて届いている */
+  | { type: "large/flushed"; reqId: number };
 
 // ---- 拡張機能 → webview ----
 
@@ -126,6 +128,12 @@ export type LargeMessageToWebview =
     }
   | { type: "large/searchResult"; jobId: number; match: { row: number; col: number } | null }
   | { type: "large/range"; reqId: number; rows: string[][] }
+  /**
+   * 保存の前の確認。webview は受け取ったら `large/flushed` を返す。
+   * 保存のキー操作は、webview の postMessage より先に VSCode へ届くことがあるので、
+   * 応答を待ってから書き出して、確定した直後の編集を取りこぼさない
+   */
+  | { type: "large/flush"; reqId: number }
   /** jobId は失敗・取り消し（保存・revert による）したソート・フィルタ・検索のジョブ */
   | { type: "large/error"; message: string; reqId?: number; jobId?: number };
 
@@ -256,6 +264,8 @@ export function isLargeMessageToExtension(value: unknown): value is LargeMessage
       );
     case "large/cancel":
       return isNonNegInt(value.jobId);
+    case "large/flushed":
+      return isNonNegInt(value.reqId);
     case "large/getRange":
       return isNonNegInt(value.reqId) && isLargeRange(value.range);
     default:
@@ -313,6 +323,8 @@ export function isLargeMessageToWebview(value: unknown): value is LargeMessageTo
       );
     case "large/range":
       return isNonNegInt(value.reqId) && isRows(value.rows);
+    case "large/flush":
+      return isNonNegInt(value.reqId);
     case "large/error":
       return (
         typeof value.message === "string" &&

@@ -1,5 +1,6 @@
 import { CellContext } from "@tanstack/react-table";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
 import { RowData } from "../editable-table/types";
@@ -33,8 +34,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   const rowIndex = props.table.options.meta?.getViewRowIndex?.(props.row.index) ?? props.row.index;
   const columnId = props.column.id;
   const columnIndex = columnId.startsWith("col") ? parseInt(columnId.substring(3)) : -1;
-  const cellKey = `${rowIndex}-${columnIndex}`;
-  const isInSelectedCells = props.table.options.meta?.selectedCells?.has(cellKey) ?? false;
+  const isInSelectedCells =
+    props.table.options.meta?.isCellSelected?.(rowIndex, columnIndex) ?? false;
 
   // focusedCellを安全に取得
   const meta = props.table.options.meta;
@@ -46,6 +47,9 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
     focusedCellValue.col === columnIndex;
 
   const isSelected = isInSelectedCells || isFocused;
+
+  const fillHandleCell = meta?.fillHandleCell;
+  const showsFillHandle = fillHandleCell?.row === rowIndex && fillHandleCell.col === columnIndex;
 
   useEffect(() => {
     setValue(initialValue);
@@ -59,10 +63,13 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
     }
   }, [isEditing]);
 
-  // focusedCellが変更されたときにフォーカスを当てる
+  // アクティブセルになったときと編集を終えたときにフォーカスを当てる。
+  // 並び替え・フィルター・仮想スクロールの描画し直しで、表の外の部品(検索欄など)からはフォーカスを奪わない
   useEffect(() => {
-    if (isFocused && !isEditing && cellRef.current) {
-      cellRef.current.focus();
+    if (!isFocused || isEditing) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.closest("td") !== null) {
+      cellRef.current?.focus({ preventScroll: true });
     }
   }, [isFocused, isEditing]);
 
@@ -100,39 +107,32 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       if (isImeComposing(e)) {
         return;
       }
-      if (e.key === "Enter" && !e.shiftKey) {
+      const meta = props.table.options.meta;
+      // 編集を確定して移る
+      const commitAndMove = (move: "down" | "next" | "previous") => {
         e.preventDefault();
         setIsEditing(false);
+        meta?.updateData?.(props.row.index, props.column.id, value);
+        meta?.moveAfterEdit?.(rowIndex, columnIndex, move);
+      };
 
+      if (e.key === "Enter" && e.altKey) {
+        // Alt+Enter: カーソル位置に改行を入れる（Shift+Enterは標準の改行のまま）
+        e.preventDefault();
+        const textarea = e.currentTarget;
+        textarea.setRangeText("\n", textarea.selectionStart, textarea.selectionEnd, "end");
+        setValue(textarea.value);
+      } else if (e.key === "Enter" && !e.shiftKey) {
         // Ctrl+Enter: 選択中のすべてのセルに同じ値を適用
-        if (e.ctrlKey || e.metaKey) {
-          const selectedCells = props.table.options.meta?.selectedCells;
-          if (selectedCells && selectedCells.size > 1) {
-            // 複数セルが選択されている場合は一括適用
-            props.table.options.meta?.applyValueToSelectedCells?.(value);
-          } else {
-            // 単一セルの場合は通常の更新
-            props.table.options.meta?.updateData?.(props.row.index, props.column.id, value);
-          }
+        if ((e.ctrlKey || e.metaKey) && (meta?.selectedCount ?? 0) > 1) {
+          e.preventDefault();
+          setIsEditing(false);
+          meta?.applyValueToSelectedCells?.(value);
         } else {
-          // 通常のEnter: 現在のセルのみ更新
-          props.table.options.meta?.updateData?.(props.row.index, props.column.id, value);
-
-          // 編集モードを抜けた後、下のセルにフォーカスを移動
-          const totalRows = props.table.getRowModel().rows.length;
-          const nextRowIndex = rowIndex + 1;
-
-          if (nextRowIndex < totalRows && columnIndex >= 0) {
-            // 選択状態をクリア
-            props.table.options.meta?.clearSelection?.();
-
-            // 下のセルが存在する場合選択を移動
-            props.table.options.meta?.setFocusedCell?.({
-              row: nextRowIndex,
-              col: columnIndex,
-            });
-          }
+          commitAndMove("down");
         }
+      } else if (e.key === "Tab") {
+        commitAndMove(e.shiftKey ? "previous" : "next");
       } else if (e.key === "Escape") {
         e.preventDefault();
         setValue(initialValue);
@@ -144,19 +144,20 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
+      // 右クリックは選択中の範囲を崩さない
+      if (e.button !== 0 && isInSelectedCells) return;
       if (columnIndex >= 0) {
-        // 行選択を解除
-        props.table.options.meta?.setSelectedRowIndex?.(null);
-
         // Shiftキーが押されている場合は範囲選択
         if (e.shiftKey) {
+          // アクティブセル(始点)からフォーカスを移さない
+          e.preventDefault();
           props.table.options.meta?.handleShiftClick?.(rowIndex, columnIndex);
         } else {
           props.table.options.meta?.handleCellMouseDown?.(rowIndex, columnIndex);
         }
       }
     },
-    [columnIndex, rowIndex, props.table.options.meta]
+    [columnIndex, rowIndex, isInSelectedCells, props.table.options.meta]
   );
 
   const handleMouseEnter = useCallback(() => {
@@ -175,32 +176,27 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
   }, [props.table.options.meta]);
 
   const handleFocus = useCallback(() => {
-    // フォーカスを受け取った時にfocusedCellを更新
-    // 注: clearSelectionは呼ばない（矢印キーでの範囲選択を維持するため）
     if (columnIndex >= 0) {
-      // 新しいフォーカスセルを設定
-      const setFocusedCellFn = props.table.options.meta?.setFocusedCell;
-      setFocusedCellFn?.({ row: rowIndex, col: columnIndex });
+      props.table.options.meta?.activateCell?.(rowIndex, columnIndex);
     }
   }, [columnIndex, rowIndex, props.table.options.meta]);
 
   const handleCellKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === "Tab") {
-        // Tabキー: 選択をクリア（ブラウザのデフォルト動作でフォーカス移動）
-        const clearSelectionFn = props.table.options.meta?.clearSelection;
-        clearSelectionFn?.();
-        // デフォルト動作を許可（次のセルへフォーカス移動）
-        return;
-      } else if (isImeInputStart(e)) {
+      // 移動キー(矢印・Tabなど)は表全体で扱う
+      if (isImeInputStart(e)) {
         // IME入力開始: preventDefaultせず、空の編集状態に移行してIMEの変換をtextareaへ引き継ぐ
         setValue("");
         setIsEditing(true);
       } else if (e.key === "Enter" || e.key === " ") {
+        // 既定動作を止めないと、フォーカスが移った入力欄に改行や空白が入る
+        e.preventDefault();
         setIsEditing(true);
       } else if (e.key === "Delete") {
         // Deleteキー: 内容をクリアするが、編集モードには移行しない
         e.preventDefault();
+        // 選択がある場合は、表のショートカットが選択中の全セルをまとめてクリアする
+        if ((props.table.options.meta?.selectedCount ?? 0) > 0) return;
         setValue("");
         props.table.options.meta?.updateData?.(props.row.index, props.column.id, "");
       } else if (e.key === "Backspace") {
@@ -237,6 +233,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       <textarea
         ref={textareaRef}
         className={styles.textArea}
+        {...{ [TABLE_EDITOR_ATTRIBUTE]: true }}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={handleBlur}
@@ -251,17 +248,26 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
   // 行の高さを取得
   const getRowHeightFn = props.table.options.meta?.getRowHeight;
-  const rowHeight = getRowHeightFn ? getRowHeightFn(rowIndex) : undefined;
+  // 行の高さは行の実体に紐づくため、表示位置ではなくデータ位置で取得する
+  const rowHeight = getRowHeightFn ? getRowHeightFn(props.row.index) : undefined;
+
+  const searchHighlight = props.table.options.meta?.getSearchHighlight?.(rowIndex, columnIndex);
+  const searchClassName = {
+    none: "",
+    match: styles.cellSearchMatch,
+    current: styles.cellSearchCurrent,
+  }[searchHighlight ?? "none"];
 
   // セルのクラス名を決定
   const cellClassName = `${styles.cell} ${
     isFillRange ? styles.cellFillRange : isSelected ? styles.cellSelected : styles.cellNormal
-  }`;
+  } ${searchClassName}`;
 
   return (
     <div
       ref={cellRef}
       className={cellClassName}
+      data-search-match={searchHighlight}
       onClick={handleClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseEnter}
@@ -281,8 +287,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       }
     >
       {value}
-      {/* フィルハンドル（選択中のセルにのみ表示） */}
-      {isSelected && !isEditing && (
+      {/* フィルハンドル（選択範囲の右下のセルにのみ表示） */}
+      {showsFillHandle && (
         <div
           className={styles.fillHandle}
           role="button"

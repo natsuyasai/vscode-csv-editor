@@ -12,6 +12,14 @@
 // テーブル（列幅は固定）
 .table {
   display: block;
+  // 表計算と同じく、ドラッグや Shift+クリックで文字列を選択しない（編集欄の中は選択できる）
+  user-select: none;
+
+  input,
+  textarea {
+    user-select: text;
+  }
+
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -58,9 +66,31 @@
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 
+.headerCell {
+  position: relative;
+}
+
+// 列幅を調整する右端のつまみ
+.resizeHandle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: col-resize;
+
+  &:hover {
+    background-color: var(--vscode-focusBorder);
+  }
+}
+
 // 行番号セル
 .indexCell {
   display: flex;
+  cursor: pointer;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
@@ -69,6 +99,59 @@
   font-weight: normal;
   color: var(--vscode-editorLineNumber-foreground);
   border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+// 列の区切り（通常モードと同じ）
+.indexHeader,
+.headerCell,
+.filterCell,
+.indexFilterCell,
+.indexCell,
+.cell {
+  border-right: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+}
+
+// 行番号列（左上の角・フィルタ行の左端を含む）は横スクロールしても左に固定する（通常モードと同じ）
+.indexHeader,
+.indexCell,
+.indexFilterCell {
+  position: sticky;
+  left: 0;
+  z-index: 11;
+  // 下を通る列が透けないようにする。選択の色は半透明のことがあるので、この上に画像として重ねる
+  background-color: var(--vscode-editor-background);
+}
+
+// 選択中のセルがある列の見出し
+.headerCell[data-active="true"] {
+  background-color: var(--vscode-list-inactiveSelectionBackground);
+  color: var(--vscode-editor-foreground);
+  font-weight: bold;
+}
+
+// 選択中のセルがある行の見出し
+.indexCell[data-active="true"] {
+  background-image: linear-gradient(
+    var(--vscode-list-inactiveSelectionBackground),
+    var(--vscode-list-inactiveSelectionBackground)
+  );
+  color: var(--vscode-editor-foreground);
+  font-weight: bold;
+}
+
+// 全体を選択している列の見出し
+.headerCell[aria-selected="true"][data-active="true"] {
+  background-color: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+// 全体を選択している行の見出し
+.indexCell[aria-selected="true"] {
+  background-image: linear-gradient(
+    var(--vscode-list-activeSelectionBackground),
+    var(--vscode-list-activeSelectionBackground)
+  );
+  color: var(--vscode-list-activeSelectionForeground);
 }
 
 // データセル

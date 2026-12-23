@@ -1,4 +1,10 @@
-import { HEADER_ROW, moveCell, revealOffset } from "./cellNavigation";
+import {
+  HEADER_ROW,
+  moveCell,
+  revealOffset,
+  navigateCell,
+  revealHorizontalOffset,
+} from "./cellNavigation";
 
 const bounds = { rowCount: 5, colCount: 3 };
 
@@ -88,5 +94,78 @@ describe("revealOffset", () => {
 
   it("ヘッダーは固定表示なのでスクロールしない", () => {
     expect(revealOffset(HEADER_ROW, 40, 400, 200)).toBeNull();
+  });
+});
+
+describe("navigateCell（移動のキー）", () => {
+  const bounds = { rowCount: 100, colCount: 5 };
+  const from = { row: 30, col: 2 };
+  const go = (key: string, mod = false, cell = from, grid = bounds) =>
+    navigateCell(cell, key, { mod, pageRows: 10 }, grid);
+
+  test("Home / End は行の先頭 / 末尾", () => {
+    expect(go("Home")).toEqual({ row: 30, col: 0 });
+    expect(go("End")).toEqual({ row: 30, col: 4 });
+  });
+
+  test("PageUp / PageDown は表示行数分だけ移り、先頭と末尾の行で止まる", () => {
+    expect(go("PageUp")).toEqual({ row: 20, col: 2 });
+    expect(go("PageDown")).toEqual({ row: 40, col: 2 });
+    expect(go("PageUp", false, { row: 3, col: 2 })).toEqual({ row: 0, col: 2 });
+    expect(go("PageDown", false, { row: 95, col: 2 })).toEqual({ row: 99, col: 2 });
+  });
+
+  test("ヘッダーからの PageDown はデータ行へ移り、PageUp はヘッダーに留まる", () => {
+    const header = { row: HEADER_ROW, col: 1 };
+    expect(go("PageDown", false, header)).toEqual({ row: 9, col: 1 });
+    expect(go("PageUp", false, header)).toEqual(header);
+  });
+
+  test("Ctrl(Cmd)+Home / End は表の先頭 / 末尾", () => {
+    expect(go("Home", true)).toEqual({ row: 0, col: 0 });
+    expect(go("End", true)).toEqual({ row: 99, col: 4 });
+  });
+
+  test("Ctrl(Cmd)+矢印は表の端まで移る", () => {
+    expect(go("ArrowUp", true)).toEqual({ row: 0, col: 2 });
+    expect(go("ArrowDown", true)).toEqual({ row: 99, col: 2 });
+    expect(go("ArrowLeft", true)).toEqual({ row: 30, col: 0 });
+    expect(go("ArrowRight", true)).toEqual({ row: 30, col: 4 });
+    expect(go("ArrowUp", true, { row: HEADER_ROW, col: 2 })).toEqual({ row: HEADER_ROW, col: 2 });
+  });
+
+  test("データ行が無ければヘッダーに留まる", () => {
+    const header = { row: HEADER_ROW, col: 1 };
+    const empty = { rowCount: 0, colCount: 5 };
+    expect(go("End", true, header, empty)).toEqual({ row: HEADER_ROW, col: 4 });
+    expect(go("Home", true, header, empty)).toEqual({ row: HEADER_ROW, col: 0 });
+    expect(go("PageDown", false, header, empty)).toEqual(header);
+  });
+
+  test("移動のキーでなければ null（Ctrl+PageUp / PageDown は VSCode のタブ切り替え）", () => {
+    expect(go("ArrowUp")).toBeNull();
+    expect(go("a", true)).toBeNull();
+    expect(go("PageUp", true)).toBeNull();
+    expect(go("PageDown", true)).toBeNull();
+  });
+});
+
+describe("revealHorizontalOffset（横方向に表示するスクロール位置）", () => {
+  test("収まっていれば null", () => {
+    expect(revealHorizontalOffset(100, 250, 0, 400)).toBeNull();
+  });
+
+  test("左に隠れていれば左端、右に隠れていれば右端を合わせる", () => {
+    expect(revealHorizontalOffset(100, 250, 200, 400)).toBe(100);
+    expect(revealHorizontalOffset(500, 650, 0, 400)).toBe(250);
+  });
+
+  test("表示領域より広い列は左端を合わせる", () => {
+    expect(revealHorizontalOffset(500, 1100, 0, 400)).toBe(500);
+    expect(revealHorizontalOffset(500, 1100, 500, 400)).toBeNull();
+  });
+
+  test("表示領域の幅が分からなければ null", () => {
+    expect(revealHorizontalOffset(500, 650, 0, 0)).toBeNull();
   });
 });

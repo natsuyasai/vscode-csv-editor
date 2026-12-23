@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isEditableEventTarget } from "@/utilities/keyboardTarget";
 
 export interface KeyboardShortcut {
   key: string;
@@ -13,7 +14,7 @@ export interface KeyboardShortcut {
   handler: (event: KeyboardEvent) => void;
   preventDefault?: boolean;
   stopPropagation?: boolean;
-  condition?: () => boolean;
+  condition?: (event: KeyboardEvent) => boolean;
 }
 
 interface UseKeyboardShortcutsOptions {
@@ -44,7 +45,7 @@ export function useKeyboardShortcuts({
             continue;
           }
           // 条件チェック
-          if (shortcut.condition && !shortcut.condition()) {
+          if (shortcut.condition && !shortcut.condition(event)) {
             continue;
           }
 
@@ -84,23 +85,4 @@ function isMatchingShortcut(event: KeyboardEvent, shortcut: KeyboardShortcut): b
   const altMatches = Boolean(event.altKey) === Boolean(shortcut.alt);
 
   return keyMatches && modMatches && shiftMatches && altMatches;
-}
-
-const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
-function isEditableElement(element: Element): boolean {
-  if (EDITABLE_TAGS.has(element.tagName)) {
-    return true;
-  }
-  // VSCode Elements の入力系カスタム要素（Shadow DOM 内の input がホスト要素に再ターゲットされる）
-  if (element.tagName.toLowerCase().startsWith("vscode-text")) {
-    return true;
-  }
-  const editable = element.closest("[contenteditable]")?.getAttribute("contenteditable");
-  return editable !== null && editable !== undefined && editable.toLowerCase() !== "false";
-}
-
-function isEditableEventTarget(event: KeyboardEvent): boolean {
-  const origin = event.composedPath()[0] ?? event.target;
-  return origin instanceof Element && isEditableElement(origin);
 }

@@ -678,4 +678,63 @@ suite("大容量モードでの編集と保存", function () {
     const { rows } = await editor.rows();
     assert.deepStrictEqual(rows[0], ["r0", "v0"]);
   });
+
+  test("保存は画面が送り終えた編集を受け取ってから書き出す", async () => {
+    const uri = writeFile("flush.csv", csvWithRows(5));
+    const editor = await openHarness(uri);
+    // 保存の要求より後に、確定した編集が届く場合を模擬する
+    editor.respondFlush((reqId) => {
+      void editor.apply([{ type: "setRow", handle: 1, row: ["r0", "確定"] }]);
+      void editor.send({ type: "large/flushed", reqId });
+    });
+
+    await editor.save();
+
+    assert.strictEqual(readText(uri), csvWithRows(5).replace("r0,v0", "r0,確定"));
+    assert.strictEqual(editor.document.isDirty, false);
+  });
+
+  test("画面が応答しなければ短い時間で諦めて保存する", async () => {
+    const uri = writeFile("flush-timeout.csv", csvWithRows(5));
+    const editor = await openHarness(uri, "utf-8", { flushTimeoutMs: 50 });
+    await editor.apply([{ type: "setRow", handle: 1, row: ["r0", "編集"] }]);
+    editor.respondFlush(() => {});
+
+    await editor.save();
+
+    assert.strictEqual(editor.postedOf("large/flush").length, 1, "確認を求める");
+    assert.strictEqual(readText(uri), csvWithRows(5).replace("r0,v0", "r0,編集"));
+  });
+
+  test("実際の画面は保存の前の確認に応答する", async () => {
+    const uri = writeFile("flush-webview.csv", csvWithRows(5));
+    await openInWebview(uri);
+    await deliverOps([{ type: "setRow", handle: 3, row: ["r2", "編集"] }]);
+    await waitFor(() => activeTab()?.isDirty === true, "タブが未保存になる");
+
+    await vscode.commands.executeCommand("workbench.action.files.save");
+
+    const request = (await tap.waitFor("toWebview", (m) => m.type === "large/flush", "確認の要求"))
+      .message;
+    await tap.waitFor(
+      "toExtension",
+      (m) => m.type === "large/flushed" && m.reqId === request.reqId,
+      "画面の応答"
+    );
+    await waitFor(() => activeTab()?.isDirty === false, "保存してタブが未保存でなくなる");
+  });
+
+  test("一度に大量の行を挿入できる", async () => {
+    const uri = writeFile("many.csv", csvWithRows(5));
+    const editor = await openHarness(uri);
+    const handles = Array.from({ length: 200_000 }, (_, i) => -(i + 1));
+
+    await editor.apply([
+      { type: "insertRows", beforeHandle: null, handles, rows: handles.map(() => ["n", "n"]) },
+    ]);
+
+    assert.deepStrictEqual(editor.postedOf("large/error"), []);
+    assert.strictEqual(editor.document.dataRowCount, 200_005);
+    assert.strictEqual(editor.document.nextHandle, -200_001);
+  });
 });

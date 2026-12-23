@@ -28,7 +28,7 @@ describe("useCellSelection", () => {
   it("初期状態では選択セルが空", () => {
     const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
 
-    expect(result.current.selectedCells.size).toBe(0);
+    expect(result.current.selectedCount).toBe(0);
   });
 
   it("handleCellMouseDownで単一セルを選択", () => {
@@ -38,8 +38,8 @@ describe("useCellSelection", () => {
       result.current.handleCellMouseDown(0, 0);
     });
 
-    expect(result.current.selectedCells.size).toBe(1);
-    expect(result.current.selectedCells.has("0-0")).toBe(true);
+    expect(result.current.selectedCount).toBe(1);
+    expect(result.current.isCellSelected(0, 0)).toBe(true);
   });
 
   it("handleCellMouseEnterで範囲選択", () => {
@@ -54,11 +54,11 @@ describe("useCellSelection", () => {
     });
 
     // 2x2の範囲が選択される
-    expect(result.current.selectedCells.size).toBe(4);
-    expect(result.current.selectedCells.has("0-0")).toBe(true);
-    expect(result.current.selectedCells.has("0-1")).toBe(true);
-    expect(result.current.selectedCells.has("1-0")).toBe(true);
-    expect(result.current.selectedCells.has("1-1")).toBe(true);
+    expect(result.current.selectedCount).toBe(4);
+    expect(result.current.isCellSelected(0, 0)).toBe(true);
+    expect(result.current.isCellSelected(0, 1)).toBe(true);
+    expect(result.current.isCellSelected(1, 0)).toBe(true);
+    expect(result.current.isCellSelected(1, 1)).toBe(true);
   });
 
   it("handleCellMouseUpで選択を終了", () => {
@@ -73,12 +73,13 @@ describe("useCellSelection", () => {
     });
 
     // 選択は維持されるが、isSelectingがfalseになる（内部状態）
-    expect(result.current.selectedCells.size).toBe(1);
+    expect(result.current.selectedCount).toBe(1);
   });
 
-  it("handleBulkEditで選択セルを一括編集（キャンセル時）", () => {
-    vi.spyOn(window, "prompt").mockReturnValue(null);
-
+  // 仕様変更: window.prompt はVSCodeのwebviewで使えないため、値を引数で受け取る。
+  // キャンセルはダイアログ側(TextInputDialog / EditableTable.editIntegrity)で検証する
+  // 仕様変更: 一括編集の後も選択を残す（続けてコピーや削除ができるように）
+  it("handleBulkEditで選択セルを一括編集し、選択は残る", () => {
     const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
 
     act(() => {
@@ -86,32 +87,17 @@ describe("useCellSelection", () => {
     });
 
     act(() => {
-      result.current.handleBulkEdit();
-    });
-
-    // キャンセルされたのでsetDataは呼ばれない
-    expect(mockSetData).not.toHaveBeenCalled();
-  });
-
-  it("handleBulkEditで選択セルを一括編集（値入力時）", () => {
-    vi.spyOn(window, "prompt").mockReturnValue("NewValue");
-
-    const { result } = renderHook(() => useCellSelection(mockData, mockSetData));
-
-    act(() => {
-      result.current.handleCellMouseDown(0, 0);
       result.current.handleCellMouseEnter(1, 1);
     });
 
     act(() => {
-      result.current.handleBulkEdit();
+      result.current.handleBulkEdit("NewValue");
     });
 
     // setDataが呼ばれる
     expect(mockSetData).toHaveBeenCalled();
 
-    // 選択がクリアされる
-    expect(result.current.selectedCells.size).toBe(0);
+    expect(result.current.selectedCount).toBe(4);
   });
 
   it("handleCopyで選択セルをクリップボードにコピー", async () => {
@@ -163,8 +149,8 @@ describe("useCellSelection", () => {
     // setDataが呼ばれる
     expect(mockSetData).toHaveBeenCalled();
 
-    // 選択がクリアされる
-    expect(result.current.selectedCells.size).toBe(0);
+    // 仕様変更: 貼り付けた範囲(2x2)が選択される
+    expect(result.current.selectedCount).toBe(4);
   });
 
   it("選択セルがない場合、handleCopyは何もしない", async () => {
@@ -238,7 +224,7 @@ describe("useCellSelection", () => {
     });
 
     // 4つのセルが選択されているはず（2x2の範囲）
-    expect(result.current.selectedCells.size).toBe(4);
+    expect(result.current.selectedCount).toBe(4);
 
     await act(async () => {
       await result.current.handleCopy();
@@ -364,5 +350,52 @@ describe("useCellSelection", () => {
 
     // ダブルクォートがエスケープされた形式でコピーされる
     expect(mockWriteText).toHaveBeenCalledWith('"A""B"\t"C""D""E"');
+  });
+});
+
+describe("useCellSelection 大きな選択範囲", () => {
+  // Math.min(...配列) の展開は引数の数の上限を超えるとスタックオーバーフローする
+  const ROWS = 60000;
+  const COLS = 10;
+
+  const selectAll = () => {
+    const writes: string[] = [];
+    const updates: unknown[][] = [];
+    Object.assign(navigator, {
+      clipboard: {
+        readText: () => Promise.resolve("x"),
+        writeText: (text: string) => {
+          writes.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+    const data = Array.from({ length: ROWS }, () => ({ col0: "a" }));
+    const { result } = renderHook(() =>
+      useCellSelection(
+        data,
+        () => {},
+        (cells) => updates.push(cells)
+      )
+    );
+    act(() => result.current.handleCellMouseDown(0, 0));
+    act(() => result.current.handleCellMouseEnter(ROWS - 1, COLS - 1));
+    return { result, writes, updates };
+  };
+
+  it("数十万セルを選択してもコピーできる", async () => {
+    const { result, writes } = selectAll();
+
+    await act(() => result.current.handleCopy());
+
+    expect(writes).toHaveLength(1);
+  });
+
+  it("数十万セルを選択しても貼り付けられる", async () => {
+    const { result, updates } = selectAll();
+
+    await act(() => result.current.handlePaste());
+
+    expect(updates).toHaveLength(1);
   });
 });

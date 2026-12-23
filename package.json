@@ -26,6 +26,7 @@
     "theme": "dark"
   },
   "publisher": "natsuyasai",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "vscode": "^1.99.0"
   },
@@ -67,6 +68,15 @@
       {
         "command": "csv-editor.openEditor",
         "title": "Open CSV Editor"
+      },
+      {
+        "command": "csv-editor.openAsText",
+        "title": "Open as Text (CSV Editor)",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "title": "CSV Editor: Handled by Table"
       }
     ],
     "menus": {
@@ -75,23 +85,141 @@
           "command": "csv-editor.openEditor",
           "when": "resourceExtname =~ /^\\.[cC][sS][vV]$/ && activeCustomEditorId != csv-editor.openEditor && activeCustomEditorId != csv-editor.largeEditor",
           "group": "navigation"
+        },
+        {
+          "command": "csv-editor.openAsText",
+          "when": "activeCustomEditorId == csv-editor.openEditor",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "csv-editor.openAsText",
+          "when": "activeCustomEditorId == csv-editor.openEditor"
+        },
+        {
+          "command": "csv-editor.handledByTable",
+          "when": "false"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+i",
+        "mac": "cmd+shift+i",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+r",
+        "mac": "cmd+shift+r",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+h",
+        "mac": "cmd+shift+h",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+i",
+        "mac": "cmd+shift+i",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+r",
+        "mac": "cmd+shift+r",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+h",
+        "mac": "cmd+shift+h",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+y",
+        "mac": "cmd+y",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+a",
+        "mac": "cmd+a",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+a",
+        "mac": "cmd+a",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      }
+    ]
   },
   "scripts": {
-    "install:all": "npm install && cd webview-ui && npm install",
-    "start:webview": "cd webview-ui && npm run start",
-    "build:webview": "cd webview-ui && npm run build",
-    "vscode:prepublish": "npm run package",
-    "compile": "npm run check-types && npm run lint && node esbuild.js",
+    "start:webview": "pnpm --filter webview-ui start",
+    "build:webview": "pnpm --filter webview-ui build",
+    "vscode:prepublish": "pnpm run package",
+    "compile": "pnpm run check-types && pnpm run lint && node esbuild.js",
     "watch": "npm-run-all -p watch:*",
     "watch:esbuild": "node esbuild.js --watch",
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
-    "package": "npm run check-types && npm run lint && npm run build:webview && node esbuild.js --production",
+    "package": "pnpm run check-types && pnpm run lint && pnpm run build:webview && node esbuild.js --production",
     "compile-tests": "tsc -p . --outDir out",
     "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "pretest": "pnpm run compile-tests && pnpm run compile && pnpm run lint",
     "check-types": "tsc --noEmit",
     "lint": "eslint src && node scripts/check-feature-sync.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
@@ -103,12 +231,14 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "24.x",
     "@types/vscode": "^1.99.0",
+    "@typescript-eslint/parser": "^8.73.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
+    "mocha": "^11.8.0",
     "npm-run-all": "^4.1.5",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",

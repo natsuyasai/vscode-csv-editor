@@ -15,15 +15,15 @@ export const CellAlignmentControls: FC<CellAlignmentControlsProps> = ({
   onAlignmentChange,
 }) => {
   const verticalOptions: { label: string; value: VerticalAlignment }[] = [
-    { label: "Top", value: "top" },
-    { label: "Center", value: "center" },
-    { label: "Bottom", value: "bottom" },
+    { label: "上", value: "top" },
+    { label: "中央", value: "center" },
+    { label: "下", value: "bottom" },
   ];
 
   const horizontalOptions: { label: string; value: HorizontalAlignment }[] = [
-    { label: "Left", value: "left" },
-    { label: "Center", value: "center" },
-    { label: "Right", value: "right" },
+    { label: "左", value: "left" },
+    { label: "中央", value: "center" },
+    { label: "右", value: "right" },
   ];
 
   const handleVerticalChange = (vertical: VerticalAlignment) => {
@@ -43,7 +43,7 @@ export const CellAlignmentControls: FC<CellAlignmentControlsProps> = ({
   if (!selectedColumnKey) {
     return (
       <div className={styles.container}>
-        <span className={styles.placeholder}>Please select a column header</span>
+        <span className={styles.placeholder}>列ヘッダーを選択してください</span>
       </div>
     );
   }
@@ -51,7 +51,7 @@ export const CellAlignmentControls: FC<CellAlignmentControlsProps> = ({
   return (
     <div className={[styles.container].join(" ")}>
       <div className={styles.section}>
-        <span className={styles.label}>Vertical:</span>
+        <span className={styles.label}>縦:</span>
         <div className={styles.buttonGroup}>
           {verticalOptions.map((option) => (
             <VscodeButton
@@ -66,7 +66,7 @@ export const CellAlignmentControls: FC<CellAlignmentControlsProps> = ({
       </div>
 
       <div className={styles.section}>
-        <span className={styles.label}>Horizontal:</span>
+        <span className={styles.label}>横:</span>
         <div className={styles.buttonGroup}>
           {horizontalOptions.map((option) => (
             <VscodeButton

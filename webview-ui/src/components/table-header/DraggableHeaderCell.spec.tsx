@@ -38,34 +38,24 @@ describe("DraggableHeaderCell", () => {
     renderWithDnd(props);
     const cell = screen.getByRole("button");
 
-    // まずフォーカスを当てる
-    await user.click(cell);
-    // 次にクリックすると選択される
+    // 仕様変更: 最初のクリックで選択する
     await user.click(cell);
 
-    expect(onColumnSelect).toHaveBeenCalledWith(0);
+    expect(onColumnSelect).toHaveBeenCalledWith(0, false);
   });
 
-  it("選択状態の場合、クリックするとonSortが呼ばれる（500ms後）", async () => {
+  // 仕様変更: ソートは見出しのソートボタンで行い、クリックでは並び替えない
+  it("選択状態の列を続けてクリックしてもonSortは呼ばれない", async () => {
     const user = userEvent.setup();
     const onSort = vi.fn();
-    const props = {
-      ...defaultProps,
-      isSelected: true,
-      onSort,
-    };
-
-    renderWithDnd(props);
+    renderWithDnd({ ...defaultProps, isSelected: true, onSort } as typeof defaultProps);
     const cell = screen.getByRole("button");
 
-    // フォーカスを当ててからクリック
     await user.click(cell);
     await user.click(cell);
-
-    // 500ms待機
     await new Promise((resolve) => setTimeout(resolve, 600));
 
-    expect(onSort).toHaveBeenCalled();
+    expect(onSort).not.toHaveBeenCalled();
   });
 
   it("ダブルクリックするとonDoubleClickが呼ばれ、ソートは実行されない", async () => {
@@ -115,16 +105,12 @@ describe("DraggableHeaderCell", () => {
     expect(onSort).toHaveBeenCalledTimes(2);
   });
 
-  it("選択状態でない場合、Enter/Spaceキーを押してもonSortは呼ばれない", async () => {
+  // 仕様変更: 選択していない列の Enter / Space は、列を選択する
+  it("選択状態でない場合、Enter/Spaceキーを押すとソートせず列を選択する", async () => {
     const user = userEvent.setup();
     const onSort = vi.fn();
-    const props = {
-      ...defaultProps,
-      isSelected: false,
-      onSort,
-    };
-
-    renderWithDnd(props);
+    const onColumnSelect = vi.fn();
+    renderWithDnd({ ...defaultProps, onSort, onColumnSelect } as typeof defaultProps);
     const cell = screen.getByRole("button");
 
     cell.focus();
@@ -133,6 +119,10 @@ describe("DraggableHeaderCell", () => {
     await user.keyboard(" ");
 
     expect(onSort).not.toHaveBeenCalled();
+    expect(onColumnSelect.mock.calls).toEqual([
+      [0, false],
+      [0, false],
+    ]);
   });
 
   it("フォーカス時にonFocusChangeが呼ばれる", async () => {

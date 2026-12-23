@@ -1,92 +1,31 @@
 import { parseRow } from "../csv/rowCodec";
+import { sortKey } from "../sort/cellSort";
 import {
-  compareAlphanumeric,
-  compareCells,
-  compareSortKeys,
-  detectSortKind,
   findInRow,
   normalizeFilters,
   normalizeSearchQuery,
   parseRecord,
   rowMatchesFilters,
   searchRows,
-  sortKey,
   sortOrder,
-  SortKindDetector,
 } from "./query";
 
-describe("compareAlphanumeric（通常モードの TanStack alphanumeric と同じ）", () => {
-  it.each([
-    ["a2", "a10", -1],
-    ["a10", "a2", 1],
-    ["item1", "item1", 0],
-    ["abc", "5", -1],
-    ["5", "abc", 1],
-    ["", "a", -1],
-    ["a", "", 1],
-    ["007", "7", 0],
-    ["1a", "1", 1],
-  ])("%j と %j は %i", (a, b, expected) => {
-    expect(Math.sign(compareAlphanumeric(a, b))).toBe(expected);
-  });
-});
+describe("sortOrder（cellSort のキーで並べる）", () => {
+  const order = (values: string[], direction: "asc" | "desc") =>
+    sortOrder(values.map(sortKey), direction).map((i) => values[i]);
 
-describe("detectSortKind（TanStack の getAutoSortingFn と同じ選び方）", () => {
-  it("10行以下なら basic（大文字小文字を区別する）", () => {
-    expect(detectSortKind(["b", "A", "c1"])).toBe("basic");
-  });
-
-  it("11行目以降に数字を含む値があれば alphanumeric", () => {
-    const values = Array.from({ length: 10 }, () => "x");
-    expect(detectSortKind([...values, "a1"])).toBe("alphanumeric");
-  });
-
-  it("先頭10行だけに数字があっても text", () => {
-    const values = Array.from({ length: 10 }, (_, i) => `v${String(i)}`);
-    expect(detectSortKind([...values, "x", "y"])).toBe("text");
-  });
-
-  it("SortKindDetector は1つずつ観測しても同じ結果になる", () => {
-    const detector = new SortKindDetector();
-    for (const value of [...Array.from({ length: 10 }, () => "x"), "y", "z9"]) {
-      detector.observe(value);
-    }
-    expect(detector.kind).toBe("alphanumeric");
-  });
-});
-
-describe("sortKey / compareSortKeys", () => {
-  it.each(["basic", "text", "alphanumeric"] as const)(
-    "%s のキーの大小は compareCells と一致する",
-    (kind) => {
-      const values = ["b", "B", "a10", "a2", "", "10", "9", "x\u0000", "x", "Ａ"];
-      for (const a of values) {
-        for (const b of values) {
-          expect(Math.sign(compareSortKeys(sortKey(a, kind), sortKey(b, kind)))).toBe(
-            Math.sign(compareCells(a, b, kind))
-          );
-        }
-      }
-    }
-  );
-
-  it("text は大文字小文字を区別しない", () => {
-    expect(compareCells("B", "a", "text")).toBe(1);
-    expect(compareCells("B", "b", "text")).toBe(0);
-  });
-
-  it("basic は大文字小文字を区別する", () => {
-    expect(compareCells("B", "a", "basic")).toBe(-1);
-  });
-});
-
-describe("sortOrder", () => {
   it("昇順は安定（同じキーは元の順）", () => {
-    expect(Array.from(sortOrder(["b", "a", "b", "a"], "asc"))).toEqual([1, 3, 0, 2]);
+    expect(Array.from(sortOrder(["b", "a", "b", "a"].map(sortKey), "asc"))).toEqual([1, 3, 0, 2]);
   });
 
   it("降順は比較だけを反転し、同じキーは元の順のまま", () => {
-    expect(Array.from(sortOrder(["b", "a", "b", "a"], "desc"))).toEqual([0, 2, 1, 3]);
+    expect(Array.from(sortOrder(["b", "a", "b", "a"].map(sortKey), "desc"))).toEqual([0, 2, 1, 3]);
+  });
+
+  it("空のセルは昇順でも降順でも末尾で、元の順を保つ", () => {
+    const values = [" ", "a", "", "2", "10"];
+    expect(order(values, "asc")).toEqual(["2", "10", "a", " ", ""]);
+    expect(order(values, "desc")).toEqual(["a", "10", "2", " ", ""]);
   });
 });
 

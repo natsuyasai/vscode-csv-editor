@@ -175,9 +175,9 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # vscode:prepublish（npm run package）で型チェック・lint・webview ビルド・本番ビルドが実行される
+      # vscode:prepublish（pnpm run package）で型チェック・lint・webview ビルド・本番ビルドが実行される
       - name: Package VSIX
-        run: npx vsce package --no-dependencies
+        run: pnpm exec vsce package --no-dependencies
 
       - name: Upload VSIX to release
         env:
