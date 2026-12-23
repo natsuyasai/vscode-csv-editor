@@ -79,8 +79,8 @@ const feature = await loadFeature("./EditableTable.rowColumnOperations.feature")
 const toTable = (text: string) => text.split(" / ").map((row) => row.split(","));
 const INITIAL = "name,num,memo / a,1,w / b,2,x / c,3,y / d,4,z";
 
-const Harness = () => {
-  const [csv, setCsv] = useState(toTable(INITIAL));
+const Harness = ({ initial = INITIAL }: { initial?: string }) => {
+  const [csv, setCsv] = useState(() => toTable(initial));
   recorder.table = csv;
   return <EditableTable csvArray={csv} theme="light" setCSVArray={setCsv} onApply={() => {}} />;
 };
@@ -412,6 +412,20 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
     Then("表示している行の数は 2 である", () => {
       expect(document.querySelectorAll("tbody tr")).toHaveLength(2);
+    });
+  });
+
+  Scenario("データ行がなくても列見出しで列を選んで削除できる", ({ Given, When, Then }) => {
+    Given("見出しだけの表を表示し直している", () => {
+      cleanup();
+      render(<Harness initial="name,num,memo" />);
+    });
+    When("1列目から1列目の列見出しを選んでいる状態でCtrl+Shift+Dを押す", async () => {
+      selectColumns(1, 1);
+      await pressShortcut("D");
+    });
+    Then('表は "num,memo" になる', () => {
+      expectTable("num,memo");
     });
   });
 });
