@@ -112,6 +112,7 @@ const rowOrder = () =>
   Array.from(document.querySelectorAll('tbody td[data-col-index="0"]'))
     .map((td) => td.textContent)
     .join(",");
+const statusBar = () => screen.getByRole("group", { name: "ステータスバー" });
 const expectTable = (text: string) => expect(recorder.table).toEqual(toTable(text));
 
 describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachScenario }) => {
@@ -318,6 +319,24 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
     And('"price" の列のソートボタンの表示は "↕" である', () => {
       expect(sortButton("price").textContent).toBe("↕");
+    });
+  });
+
+  Scenario("行・列・全体の選択の集計をステータスバーに出す", ({ When, Then }) => {
+    When("1行目の行番号をクリックする", () => click(rowIndexButton(1)));
+    Then('ステータスバーの選択は "選択: 3 セル" である', () => {
+      expect(statusBar().textContent).toContain("選択: 3 セル");
+    });
+    When('"price" の列見出しをクリックする', () => click(headerButton("price")));
+    Then('ステータスバーの合計は "合計: 6" である', () => {
+      expect(statusBar().textContent).toContain("合計: 6");
+    });
+    When("Ctrl+Aを押す", async () => {
+      act(() => cell("1,1").focus());
+      await pressOnFocused("a", { ctrlKey: true });
+    });
+    Then('ステータスバーの選択は "選択: 9 セル" である', () => {
+      expect(statusBar().textContent).toContain("選択: 9 セル");
     });
   });
 });

@@ -24,8 +24,10 @@ import { useActiveCellView } from "@/hooks/useActiveCellView";
 import { useAutoFill } from "@/hooks/useAutoFill";
 import { useCellSelection } from "@/hooks/useCellSelection";
 import { useColumnAlignment } from "@/hooks/useColumnAlignment";
+import { useColumnAutoFit } from "@/hooks/useColumnAutoFit";
 import { useColumnResize } from "@/hooks/useColumnResize";
 import { useContextMenus } from "@/hooks/useContextMenus";
+import { useDragSelectionScroll } from "@/hooks/useDragSelectionScroll";
 import { useGridNavigation, type AfterEditMove } from "@/hooks/useGridNavigation";
 import { useHeaderAction } from "@/hooks/useHeaderAction";
 import { useHeaderEditing } from "@/hooks/useHeaderEditing";
@@ -154,6 +156,7 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // セル選択機能
   const {
+    isDragging,
     followView,
     refocusActive,
     operatedPosition,
@@ -186,6 +189,8 @@ export const EditableTable: FC<EditableTableProps> = ({
   const activeCell = selection?.active ?? null;
   // セル編集後の移動は表の行数が必要なため後で設定し、セルへは ref 経由で渡す
   const moveAfterEditRef = useRef<((from: CellPosition, move: AfterEditMove) => void) | null>(null);
+  // ドラッグの自動スクロールも表の行数が必要なため、同じく ref 経由で渡す
+  const adjustDraggedCellRef = useRef<((cell: CellPosition) => CellPosition) | null>(null);
 
   const [showFilters, setShowFilters] = useState(false);
   // 行番号・列見出しで選んだ行・列全体の選択
@@ -501,7 +506,11 @@ export const EditableTable: FC<EditableTableProps> = ({
       moveAfterEdit: (row, col, move) => moveAfterEditRef.current?.({ row, col }, move),
       clearSelection,
       handleCellMouseDown,
-      handleCellMouseEnter,
+      // 自動スクロール中は、動かしている向きのマウスの下のセルを使わない
+      handleCellMouseEnter: (row, col) => {
+        const cell = adjustDraggedCellRef.current?.({ row, col }) ?? { row, col };
+        handleCellMouseEnter(cell.row, cell.col);
+      },
       handleCellMouseUp,
       handleShiftClick,
       applyValueToSelectedCells: handleBulkEdit,
@@ -896,6 +905,23 @@ export const EditableTable: FC<EditableTableProps> = ({
     };
   }, [isFilling, handleFillEnd]);
 
+  // ドラッグ選択中に表の端へ来たら自動でスクロールする
+  const adjustDraggedCell = useDragSelectionScroll({
+    containerRef: tableContainerRef,
+    headerRef: theadRef,
+    stickyWidth: indexColumnWidth,
+    isDragging,
+    focus: selection?.focus ?? null,
+    size: { rowCount: viewRows.length, columnCount },
+    extendDrag: handleCellMouseEnter,
+    revealCell,
+  });
+  useEffect(() => {
+    adjustDraggedCellRef.current = adjustDraggedCell;
+  }, [adjustDraggedCell]);
+
+  const autoFitColumn = useColumnAutoFit(tableContainerRef, _setIndividualColumnWidth);
+
   // キー操作での移動と範囲選択
   const { moveAfterEdit } = useGridNavigation({
     size: { rowCount: viewRows.length, columnCount },
@@ -1024,6 +1050,7 @@ export const EditableTable: FC<EditableTableProps> = ({
                         onColumnResizeStart={startColumnResize}
                         onColumnResize={handleColumnResize}
                         onColumnResizeEnd={endColumnResize}
+                        onColumnAutoFit={autoFitColumn}
                       />
                     ))}
                   </tr>

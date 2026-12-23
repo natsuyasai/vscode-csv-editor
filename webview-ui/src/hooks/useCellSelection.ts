@@ -463,6 +463,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   }, []);
 
   return {
+    isDragging: isSelecting,
     followView,
     refocusActive,
     operatedPosition: operated.position,

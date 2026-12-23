@@ -32,6 +32,8 @@ interface HeaderCellProps {
   onColumnResizeStart?: (columnIndex: number) => void;
   onColumnResize?: (columnIndex: number, deltaX: number) => void;
   onColumnResizeEnd?: () => void;
+  /** 列の右端のダブルクリックで、内容に合わせた幅にする */
+  onColumnAutoFit?: (columnIndex: number) => void;
 }
 
 /**
@@ -43,7 +45,7 @@ interface HeaderCellProps {
  * - ソートボタン（昇順→降順→解除）
  * - 列の並び替え
  * - コンテキストメニュー
- * - 列幅のリサイズ
+ * - 列幅のリサイズ（右端のダブルクリックで内容に合わせる）
  */
 export const HeaderCell: FC<HeaderCellProps> = ({
   header,
@@ -66,6 +68,7 @@ export const HeaderCell: FC<HeaderCellProps> = ({
   onColumnResizeStart,
   onColumnResize,
   onColumnResizeEnd,
+  onColumnAutoFit,
 }) => {
   const [isResizeHover, setIsResizeHover] = useState(false);
   const resizeStartX = useRef<number>(0);
@@ -285,6 +288,7 @@ export const HeaderCell: FC<HeaderCellProps> = ({
               className={`${styles.headerResizeHandle} ${isResizeHover ? styles.headerResizeHandleHover : ""}`}
               onMouseDown={handleResizeMouseDown}
               onClick={handleResizeClick}
+              onDoubleClick={() => onColumnAutoFit?.(columnIndex)}
               onMouseEnter={() => setIsResizeHover(true)}
               onMouseLeave={() => setIsResizeHover(false)}
               aria-label="列の幅を調整"
