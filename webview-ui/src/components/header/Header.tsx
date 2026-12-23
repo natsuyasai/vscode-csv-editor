@@ -118,7 +118,7 @@ export const Header: FC<HeaderProps> = ({
           {onInsertRow && (
             <ToolbarButton
               label="insert row"
-              title={withShortcut("行を追加（選択行の上。未選択なら末尾）", "Mod+Shift+I")}
+              title={withShortcut("行を追加（選択行の下に同じ行数。未選択なら末尾）", "Mod+Shift+B")}
               onClick={onInsertRow}
             >
               <VscodeIcon name="add" />行
@@ -127,7 +127,7 @@ export const Header: FC<HeaderProps> = ({
           {onDeleteRow && (
             <ToolbarButton
               label="delete row"
-              title={withShortcut("選択した行を削除", "Mod+Shift+D")}
+              title={withShortcut("選択した行をすべて削除", "Mod+Shift+D")}
               disabled={!isRowSelected}
               onClick={onDeleteRow}
             >
@@ -137,7 +137,7 @@ export const Header: FC<HeaderProps> = ({
           {onInsertColumn && (
             <ToolbarButton
               label="insert column"
-              title={withShortcut("列を追加（選択列の左。未選択なら末尾）", "Mod+Shift+L")}
+              title={withShortcut("列を追加（選択列の左に同じ列数。未選択なら末尾）", "Mod+Shift+L")}
               onClick={onInsertColumn}
             >
               <VscodeIcon name="add" />列
@@ -146,7 +146,7 @@ export const Header: FC<HeaderProps> = ({
           {onDeleteColumn && (
             <ToolbarButton
               label="delete column"
-              title={withShortcut("選択した列を削除", "Mod+Shift+D")}
+              title={withShortcut("選択した列をすべて削除", "Mod+Shift+D")}
               disabled={!isColumnSelected}
               onClick={onDeleteColumn}
             >

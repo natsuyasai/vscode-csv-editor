@@ -11,6 +11,8 @@ interface ContextMenuProps {
 }
 
 interface RowContextMenuComponentProps {
+  /** 対象の行数 */
+  count?: number;
   isContextMenuOpen: boolean;
   menuRef: RefObject<HTMLElement | null>;
   contextMenuProps: ContextMenuProps | null;
@@ -20,6 +22,8 @@ interface RowContextMenuComponentProps {
 }
 
 interface HeaderContextMenuComponentProps {
+  /** 対象の列数 */
+  count?: number;
   isContextMenuOpen: boolean;
   menuRef: RefObject<HTMLElement | null>;
   contextMenuProps: ContextMenuProps | null;

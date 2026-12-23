@@ -1144,6 +1144,8 @@ export const EditableTable: FC<EditableTableProps> = ({
             isRowContextMenuOpen={isRowContextMenuOpen}
             rowContextMenuProps={{
               isContextMenuOpen: isRowContextMenuOpen,
+              // 右クリックした行は選択範囲に含まれるため、対象は選択している行数
+              count: selectionRange ? selectionRange.endRow - selectionRange.startRow + 1 : 1,
               menuRef: rowContextMenuRef,
               contextMenuProps: rowContextMenuProps,
               className: "",
@@ -1153,6 +1155,7 @@ export const EditableTable: FC<EditableTableProps> = ({
             isHeaderContextMenuOpen={isColumnContextMenuOpen}
             headerContextMenuProps={{
               isContextMenuOpen: isColumnContextMenuOpen,
+              count: selectionRange ? selectionRange.endCol - selectionRange.startCol + 1 : 1,
               menuRef: columnContextMenuRef,
               contextMenuProps: columnContextMenuProps,
               className: "",

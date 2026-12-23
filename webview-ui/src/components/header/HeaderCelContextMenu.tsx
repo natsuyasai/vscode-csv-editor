@@ -9,30 +9,32 @@ interface HeaderCelContextMenuProps {
   onSelect: (value: string) => void;
   onClose: () => void;
   className?: string;
+  /** 対象の列数。2以上なら項目に件数を出す */
+  count?: number;
 }
 
 // ショートカット表記は実行環境で変わるため、開くときに作る
-const headerCelMenuData = (): ContextMenuItem[] => [
+const headerCelMenuData = (columns: string): ContextMenuItem[] => [
   {
-    label: "列を削除",
+    label: `${columns}を削除`,
     keybinding: formatShortcut("Mod+Shift+D"),
     value: "deleteHeaderCel",
     tabindex: 0,
   },
   {
-    label: "左に列を挿入",
+    label: `左に${columns}を挿入`,
     keybinding: formatShortcut("Mod+Shift+L"),
     value: "insertHeaderCelLeft",
     tabindex: 1,
   },
   {
-    label: "右に列を挿入",
+    label: `右に${columns}を挿入`,
     keybinding: formatShortcut("Mod+Shift+R"),
     value: "insertHeaderCelRight",
     tabindex: 2,
   },
 ];
 
-export const HeaderCelContextMenu: FC<HeaderCelContextMenuProps> = (props) => {
-  return <BaseContextMenu {...props} data={headerCelMenuData()} />;
+export const HeaderCelContextMenu: FC<HeaderCelContextMenuProps> = ({ count = 1, ...props }) => {
+  return <BaseContextMenu {...props} data={headerCelMenuData(count > 1 ? `${count}列` : "列")} />;
 };

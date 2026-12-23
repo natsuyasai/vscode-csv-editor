@@ -37,10 +37,16 @@ vi.mock("../common/PortalManager", () => ({
   PortalManager: (p: {
     isRowContextMenuOpen: boolean;
     isHeaderContextMenuOpen: boolean;
-    rowContextMenuProps: { onSelect: (value: string) => void };
-    headerContextMenuProps: { onSelect: (value: string) => void };
+    rowContextMenuProps: { onSelect: (value: string) => void; count?: number };
+    headerContextMenuProps: { onSelect: (value: string) => void; count?: number };
   }) => (
     <div>
+      {p.isRowContextMenuOpen && (
+        <span data-testid="row-menu-count">{p.rowContextMenuProps.count}</span>
+      )}
+      {p.isHeaderContextMenuOpen && (
+        <span data-testid="column-menu-count">{p.headerContextMenuProps.count}</span>
+      )}
       {p.isRowContextMenuOpen &&
         ["deleteRow", "insertRowAbove", "insertRowBelow"].map((value) => (
           <button key={value} onClick={() => p.rowContextMenuProps.onSelect(value)}>
@@ -248,6 +254,22 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       });
     }
   );
+
+  Scenario("右クリックメニューには対象の行数と列数を渡す", ({ Given, When, Then }) => {
+    Given("2行目から3行目の行番号を選んでいる", () => selectRows(2, 3));
+    When("2行目の行番号を右クリックする", () => {
+      fireEvent.contextMenu(rowIndexButton(2));
+    });
+    Then("行のメニューの対象は 2 件である", () => {
+      expect(screen.getByTestId("row-menu-count").textContent).toBe("2");
+    });
+    When("1列目の列見出しを右クリックする", () => {
+      fireEvent.contextMenu(headerTh(1));
+    });
+    Then("列のメニューの対象は 1 件である", () => {
+      expect(screen.getByTestId("column-menu-count").textContent).toBe("1");
+    });
+  });
 
   Scenario("選択範囲の外の行番号を右クリックするとその行を選び直す", ({ Given, When, Then }) => {
     Given("2行目から3行目の行番号を選んでいる", () => selectRows(2, 3));

@@ -247,10 +247,11 @@ describe("Header", () => {
     it.each([
       ["undo", "元に戻す (Ctrl+Z)"],
       ["redo", "やり直す (Ctrl+Y)"],
-      ["insert row", "行を追加（選択行の上。未選択なら末尾） (Ctrl+Shift+I)"],
-      ["delete row", "選択した行を削除 (Ctrl+Shift+D)"],
-      ["insert column", "列を追加（選択列の左。未選択なら末尾） (Ctrl+Shift+L)"],
-      ["delete column", "選択した列を削除 (Ctrl+Shift+D)"],
+      // 仕様変更: 行は選択の下に、複数選択では同じ数を追加し、削除はまとめて行う
+      ["insert row", "行を追加（選択行の下に同じ行数。未選択なら末尾） (Ctrl+Shift+B)"],
+      ["delete row", "選択した行をすべて削除 (Ctrl+Shift+D)"],
+      ["insert column", "列を追加（選択列の左に同じ列数。未選択なら末尾） (Ctrl+Shift+L)"],
+      ["delete column", "選択した列をすべて削除 (Ctrl+Shift+D)"],
       ["copy", "選択中の3セルをコピー (Ctrl+C)"],
       ["paste", "貼り付け (Ctrl+V)"],
       ["bulk edit", "選択中の3セルを一括編集"],

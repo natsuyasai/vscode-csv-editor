@@ -52,6 +52,26 @@ describe("右クリックメニューの項目", () => {
     ]);
   });
 
+  it("複数の行を選択している場合は件数を出す", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    render(<RowContextMenu {...props} count={3} />);
+    expect(renderedItems()).toEqual([
+      "deleteRow:3行を削除:Ctrl+Shift+D",
+      "insertRowAbove:上に3行を挿入:Ctrl+Shift+I",
+      "insertRowBelow:下に3行を挿入:Ctrl+Shift+B",
+    ]);
+  });
+
+  it("複数の列を選択している場合は件数を出す", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    render(<HeaderCelContextMenu {...props} count={2} />);
+    expect(renderedItems()).toEqual([
+      "deleteHeaderCel:2列を削除:Ctrl+Shift+D",
+      "insertHeaderCelLeft:左に2列を挿入:Ctrl+Shift+L",
+      "insertHeaderCelRight:右に2列を挿入:Ctrl+Shift+R",
+    ]);
+  });
+
   it("macOS ではショートカットを Cmd 表記にする", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
     render(<RowContextMenu {...props} />);
