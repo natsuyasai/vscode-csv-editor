@@ -32,6 +32,7 @@ import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
 import { toSelectionRange } from "@/utilities/cellRange";
+import { isOutsideTableNavigation } from "@/utilities/keyboardTarget";
 import { rowIndexWidth } from "@/utilities/rowIndexWidth";
 import { toSelectionRect } from "@/utilities/selectionStats";
 import { PortalManager } from "../common/PortalManager";
@@ -426,6 +427,11 @@ export const EditableTable: FC<EditableTableProps> = ({
     indexColumnWidth,
   ]);
 
+  // 検索結果は table の行データから導出するため、ref 経由で参照する
+  const searchHighlightRef = useRef<ReturnType<typeof useTableSearch>["getHighlight"]>(
+    () => undefined
+  );
+
   // TanStack Tableのインスタンスを作成
   const table = useTable({
     features: editableTableFeatures,
@@ -471,6 +477,7 @@ export const EditableTable: FC<EditableTableProps> = ({
       // 行の表示位置取得
       getViewRowIndex: (dataRowIndex: number) =>
         rowIndexMapperRef.current.toViewIndex(dataRowIndex) ?? dataRowIndex,
+      getSearchHighlight: (row: number, col: number) => searchHighlightRef.current(row, col),
     },
   });
 
@@ -501,33 +508,76 @@ export const EditableTable: FC<EditableTableProps> = ({
     [rowVirtualizer]
   );
 
+  // 検索の一致セルが横方向にも見える位置へスクロールする（左に固定した行番号列の裏に隠さない）
+  const scrollToSearchMatch = (viewRowIdx: number, colIdx: number) => {
+    scrollToViewRow(viewRowIdx);
+    const container = tableContainerRef.current;
+    if (container === null) {
+      return;
+    }
+    let left = 0;
+    for (let col = 0; col < colIdx; col++) {
+      left += getColumnWidth(col);
+    }
+    const right = left + getColumnWidth(colIdx);
+    const visibleWidth = container.clientWidth - indexColumnWidth;
+    if (left < container.scrollLeft) {
+      container.scrollLeft = left;
+    } else if (right > container.scrollLeft + visibleWidth) {
+      // 列が表示領域より広いときは左端を優先する
+      container.scrollLeft = Math.min(left, right - visibleWidth);
+    }
+  };
+
   // 検索対象は表示中（ソート・フィルター後）の行
   const searchTargetRows = useMemo(() => viewRows.map((row) => row.original), [viewRows]);
 
-  // 検索機能
+  // 検索・置換機能
   const {
     searchOpen,
+    replaceRequested,
+    options: searchMatchOptions,
+    setOptions: setSearchMatchOptions,
     matchedItemPositions,
     searchedSelectedItemIdx,
+    statusMessage: searchStatusMessage,
+    getHighlight: getSearchHighlight,
     handleSearch,
     handleNextSearch,
     handlePreviousSearch,
+    handleReplace,
+    handleReplaceAll,
     handleCloseSearch,
-    clearMatches,
     openSearch,
-  } = useTableSearch(searchTargetRows, scrollToViewRow, (row, col) => {
-    // 検索結果のセルを選択状態にする
-    handleCellMouseDown(row, col);
-    handleCellMouseUp();
+  } = useTableSearch(searchTargetRows, scrollToSearchMatch, {
+    startPosition: focusedCell,
+    columnCount,
+    onClose: (match) => {
+      // 現在の一致を選択する。移動しない場合は元のセルへフォーカスを戻す
+      if (match) {
+        handleCellMouseDown(match.rowIdx, match.colIdx);
+        handleCellMouseUp();
+      } else {
+        setFocusedCell((cell) => cell && { ...cell });
+      }
+    },
+    onReplaceCells: (cells) => {
+      _updateCells(
+        cells.flatMap((cell) => {
+          const rowIdx = viewToDataIndex(cell.rowIdx);
+          return rowIdx === undefined ? [] : [{ ...cell, rowIdx }];
+        })
+      );
+    },
   });
+  searchHighlightRef.current = getSearchHighlight;
 
-  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・フォーカス・検索結果は
+  // ソート・フィルターで表示順が変わると、表示位置で持つ選択・フォーカスは
   // 別の行を指してしまうため破棄する
   useEffect(() => {
     clearSelection();
     setFocusedCell(null);
-    clearMatches();
-  }, [sorting, columnFilters, clearSelection, clearMatches]);
+  }, [sorting, columnFilters, clearSelection]);
 
   // 元に戻す等で表が小さくなったら、範囲外になった選択を外す
   useEffect(() => {
@@ -670,17 +720,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleCloseColumnContextMenu,
   ]);
 
-  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+C/X/V、Delete、Escape）
+  // キーボードショートカット（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y、Ctrl/Cmd+F、Ctrl/Cmd+H、Ctrl/Cmd+C/X/V、Delete）
   // 入力欄(セル編集・検索・フィルター・ヘッダー編集)では標準のテキスト操作を優先する。
-  // 検索(Ctrl/Cmd+F)は入力中でも動作させ、Escapeは検索欄から閉じられるようにする。
-  const handleToggleSearch = useCallback(() => {
-    if (searchOpen) {
-      handleCloseSearch();
-    } else {
-      openSearch();
-    }
-  }, [searchOpen, openSearch, handleCloseSearch]);
-
+  // 検索(Ctrl/Cmd+F)と置換(Ctrl/Cmd+H)は入力中でも動作させる。開いた後の操作は Search が処理する。
   // Ctrl/Cmd+Shift+D/I/B/L/R の操作対象。
   // 行: 行番号で選択した行 > フォーカス中セルの行(表示位置→データ位置に変換)
   // 列: 列ヘッダーで選択した列 > フォーカス中セルの列
@@ -753,9 +795,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     [resolveTargetColumnIndex, _insertCol, resetTargetSelection]
   );
 
-  // 列見出しやダイアログにフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
+  // 列見出し・ダイアログ・検索欄にフォーカスがある間は、Delete・切り取りで選択中のセルを消さない
   const canClearSelectedCells = useCallback(
-    () => !document.activeElement?.closest('th, [role="dialog"]'),
+    () => !document.activeElement?.closest('th, [role="dialog"], [role="search"]'),
     []
   );
 
@@ -783,7 +825,8 @@ export const EditableTable: FC<EditableTableProps> = ({
         preventDefault: true,
         handler: () => redo(),
       },
-      { key: "f", mod: true, preventDefault: true, handler: handleToggleSearch },
+      { key: "f", mod: true, preventDefault: true, handler: () => openSearch() },
+      { key: "h", mod: true, preventDefault: true, handler: () => openSearch(true) },
       // フィルター行の切り替えは入力中でも動作させる(テキスト編集の標準動作と衝突しない)
       { key: "h", mod: true, shift: true, preventDefault: true, handler: handleToggleFilters },
       {
@@ -827,12 +870,6 @@ export const EditableTable: FC<EditableTableProps> = ({
         handler: () => handleShortcutInsertColumn(1),
       },
       {
-        key: "Escape",
-        preventDefault: true,
-        condition: () => searchOpen,
-        handler: () => handleCloseSearch(),
-      },
-      {
         key: "c",
         mod: true,
         ignoreWhenEditing: true,
@@ -871,9 +908,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     [
       undo,
       redo,
-      searchOpen,
-      handleToggleSearch,
-      handleCloseSearch,
+      openSearch,
       handleCopy,
       handleCut,
       clearSelectedValues,
@@ -950,13 +985,8 @@ export const EditableTable: FC<EditableTableProps> = ({
         return;
       }
 
-      // input, textarea, select要素内では動作しない
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT"
-      ) {
+      // 入力欄・選択系・ダイアログ・検索欄・ツールバーのキー操作では動作しない
+      if (isOutsideTableNavigation(e)) {
         return;
       }
 
@@ -1020,7 +1050,12 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   return (
     <div className={tableStyles.root}>
-      <div ref={headerWrapperRef} className={tableStyles.headerWrapper}>
+      <div
+        ref={headerWrapperRef}
+        className={tableStyles.headerWrapper}
+        role="toolbar"
+        aria-label="表の操作"
+      >
         <Header
           isIgnoreHeaderRow={isIgnoreHeaderRow}
           onUpdateIgnoreHeaderRow={setIsIgnoreHeaderRow}
@@ -1029,7 +1064,7 @@ export const EditableTable: FC<EditableTableProps> = ({
           isEnabledRedo={isEnabledRedo}
           onUndo={undo}
           onRedo={redo}
-          onSearch={openSearch}
+          onSearch={() => openSearch()}
           onUpdateRowSize={setRowSizeFromHeader}
           onClickApply={handleApply}
           showFilters={showFilters}
@@ -1184,6 +1219,15 @@ export const EditableTable: FC<EditableTableProps> = ({
           <PortalManager
             isShowSearch={searchOpen}
             searchProps={{
+              incremental: true,
+              statusText: searchStatusMessage,
+              options: searchMatchOptions,
+              onOptionsChange: setSearchMatchOptions,
+              replace: {
+                onReplace: handleReplace,
+                onReplaceAll: handleReplaceAll,
+                defaultOpen: replaceRequested,
+              },
               isMatching: matchedItemPositions.length > 0,
               machedCount: matchedItemPositions.length,
               searchedSelectedItemIdx: searchedSelectedItemIdx,

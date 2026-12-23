@@ -50,6 +50,18 @@
   border: 1px solid transparent;
 }
 
+// 検索の一致。選択中の背景より優先するため、選択状態の指定より後に置く
+.cellSearchMatch {
+  background-color: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+}
+
+// 検索の現在の一致
+.cellSearchCurrent {
+  background-color: var(--vscode-editor-findMatchBackground, #515c6a);
+  outline: 2px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder, #007acc));
+  outline-offset: -2px;
+}
+
 // フィルハンドル
 .fillHandle {
   position: absolute;

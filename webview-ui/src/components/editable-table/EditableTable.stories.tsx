@@ -133,3 +133,41 @@ export const AutoFillSeries: Story = {
     await waitFor(() => expect(canvasElement.textContent).toContain("選択: 4 セル"));
   },
 };
+
+export const SearchScrollsHorizontally: Story = {
+  name: "画面の右側にある一致へ、横にもスクロールする",
+  args: {
+    csvArray: [
+      Array.from({ length: 12 }, (_, i) => `h${i}`),
+      Array.from({ length: 12 }, (_, i) => (i === 11 ? "target" : i === 0 ? "target0" : String(i))),
+    ],
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ height: "300px", width: "600px" }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const rectOf = (selector: string) =>
+      canvasElement.querySelector(selector)!.getBoundingClientRect();
+    /** セルの全体が、固定した行番号列と右端の間に見えているか */
+    const isVisible = (col: number) => {
+      const cell = rectOf(`td[data-col-index="${col}"]`);
+      const scroller = canvasElement.querySelector("table")!.parentElement!.getBoundingClientRect();
+      const fixed = rectOf('td[data-col-index="-1"]');
+      return cell.left >= fixed.right - 1 && cell.right <= scroller.right + 1;
+    };
+    await userEvent.keyboard("{Control>}f{/Control}");
+    await waitFor(() => expect(document.querySelector('[role="search"]')).not.toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest('[role="search"]')).toBeTruthy());
+    await userEvent.keyboard("target");
+    // 入力中の検索が始まるのを待つ（始まる前の Enter は最初の一致で検索を確定する）
+    await waitFor(() => expect(document.body.textContent).toContain("2件中1件目"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(isVisible(11)).toBe(true));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(isVisible(0)).toBe(true));
+  },
+};

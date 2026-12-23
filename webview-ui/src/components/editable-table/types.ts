@@ -53,6 +53,8 @@ declare module "@tanstack/react-table" {
     getRowHeight?: (rowIndex: number) => number;
     // データ位置(row.index)から表示位置(ソート・フィルター後の並び)を取得
     getViewRowIndex?: (dataRowIndex: number) => number;
+    // 表示位置のセルが検索に一致しているか（現在の一致・その他の一致）
+    getSearchHighlight?: (row: number, col: number) => "current" | "match" | undefined;
   }
 }
 
