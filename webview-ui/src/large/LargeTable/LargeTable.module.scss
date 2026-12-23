@@ -101,18 +101,56 @@
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 
-// 選択中のセルがある行・列の見出し
-.headerCell[data-active="true"],
-.indexCell[data-active="true"] {
+// 列の区切り（通常モードと同じ）
+.indexHeader,
+.headerCell,
+.filterCell,
+.indexFilterCell,
+.indexCell,
+.cell {
+  border-right: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+}
+
+// 行番号列（左上の角・フィルタ行の左端を含む）は横スクロールしても左に固定する（通常モードと同じ）
+.indexHeader,
+.indexCell,
+.indexFilterCell {
+  position: sticky;
+  left: 0;
+  z-index: 11;
+  // 下を通る列が透けないようにする。選択の色は半透明のことがあるので、この上に画像として重ねる
+  background-color: var(--vscode-editor-background);
+}
+
+// 選択中のセルがある列の見出し
+.headerCell[data-active="true"] {
   background-color: var(--vscode-list-inactiveSelectionBackground);
   color: var(--vscode-editor-foreground);
   font-weight: bold;
 }
 
-// 行・列の全体を選択している見出し
-.headerCell[aria-selected="true"][data-active="true"],
-.indexCell[aria-selected="true"] {
+// 選択中のセルがある行の見出し
+.indexCell[data-active="true"] {
+  background-image: linear-gradient(
+    var(--vscode-list-inactiveSelectionBackground),
+    var(--vscode-list-inactiveSelectionBackground)
+  );
+  color: var(--vscode-editor-foreground);
+  font-weight: bold;
+}
+
+// 全体を選択している列の見出し
+.headerCell[aria-selected="true"][data-active="true"] {
   background-color: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+// 全体を選択している行の見出し
+.indexCell[aria-selected="true"] {
+  background-image: linear-gradient(
+    var(--vscode-list-activeSelectionBackground),
+    var(--vscode-list-activeSelectionBackground)
+  );
   color: var(--vscode-list-activeSelectionForeground);
 }
 

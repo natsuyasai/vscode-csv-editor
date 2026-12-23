@@ -9,6 +9,8 @@ export const MIN_COLUMN_WIDTH = 50;
 export const MAX_AUTO_COLUMN_WIDTH = 600;
 /** セルの左右の余白（LargeTable.module.scss の padding と合わせる） */
 const CELL_PADDING = 16;
+/** セルの右の罫線の幅（内容の幅から引かれる） */
+const CELL_BORDER = 1;
 /** 文字の幅の端数で折り返さないための余り */
 const ROUNDING = 1;
 
@@ -30,7 +32,10 @@ export function autoColumnWidth({
   headerExtra,
 }: AutoColumnWidthOptions): number {
   const text = Math.ceil(Math.max(contentWidth, headerWidth + headerExtra));
-  return Math.min(MAX_AUTO_COLUMN_WIDTH, clampColumnWidth(text + CELL_PADDING + ROUNDING));
+  return Math.min(
+    MAX_AUTO_COLUMN_WIDTH,
+    clampColumnWidth(text + CELL_PADDING + CELL_BORDER + ROUNDING)
+  );
 }
 
 /**

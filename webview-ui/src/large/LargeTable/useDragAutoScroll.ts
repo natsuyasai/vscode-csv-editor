@@ -11,6 +11,8 @@ const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
 export interface UseDragAutoScrollOptions {
   scrollRef: RefObject<HTMLElement | null>;
   headerHeight: number;
+  /** 固定した行番号列の幅 */
+  indexWidth: number;
   cursor: LargeSelection;
   bounds: GridBounds;
 }
@@ -51,7 +53,7 @@ export function useDragAutoScroll(options: UseDragAutoScrollOptions) {
       }
     };
     const onMouseMove = (e: MouseEvent) => {
-      const { scrollRef, headerHeight, cursor } = latestRef.current;
+      const { scrollRef, headerHeight, indexWidth, cursor } = latestRef.current;
       const element = scrollRef.current;
       // ウィンドウの外でボタンを離した場合は mouseup が届かないので、押しているかも確かめる
       if (!element || !cursor.isDragging() || (e.buttons & 1) === 0) {
@@ -65,7 +67,10 @@ export function useDragAutoScroll(options: UseDragAutoScrollOptions) {
         right: left + element.clientWidth,
         bottom: top + element.clientHeight,
       };
-      const step = dragScrollStep({ x: e.clientX, y: e.clientY }, view, headerHeight);
+      const step = dragScrollStep({ x: e.clientX, y: e.clientY }, view, {
+        height: headerHeight,
+        indexWidth,
+      });
       if (step.rows === 0 && step.cols === 0) {
         stop();
         return;

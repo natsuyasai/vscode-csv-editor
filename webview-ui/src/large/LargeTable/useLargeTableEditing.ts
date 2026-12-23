@@ -135,6 +135,8 @@ export function useLargeTableEditing({
     if (!editable) {
       return;
     }
+    // 固定した行番号列の裏や表示領域の外にかかったセル（マウスで選んだものを含む）は、見える位置にする
+    cursor.revealColumnRef.current = true;
     if (cell.row === HEADER_ROW) {
       const original = source.header[cell.col] ?? "";
       setEditing({ ...cell, original, value: initial ?? original });
@@ -154,7 +156,8 @@ export function useLargeTableEditing({
         value: initial ?? original,
       });
     }
-    setFocusedCell(cell);
+    // 選択中のセルのままでも、見える位置までのスクロール（選択の変化で行う）をさせる
+    setFocusedCell({ row: cell.row, col: cell.col });
   };
 
   const changeEditingValue = (value: string) => {

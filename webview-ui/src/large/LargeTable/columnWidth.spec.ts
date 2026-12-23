@@ -8,9 +8,9 @@ describe("clampColumnWidth", () => {
 });
 
 describe("autoColumnWidth", () => {
-  test("内容と列名の広い方に、左右の余白と端数の分を加える", () => {
-    expect(autoColumnWidth({ contentWidth: 200.2, headerWidth: 40, headerExtra: 0 })).toBe(218);
-    expect(autoColumnWidth({ contentWidth: 20, headerWidth: 90, headerExtra: 24 })).toBe(131);
+  test("内容と列名の広い方に、左右の余白・罫線・端数の分を加える", () => {
+    expect(autoColumnWidth({ contentWidth: 200.2, headerWidth: 40, headerExtra: 0 })).toBe(219);
+    expect(autoColumnWidth({ contentWidth: 20, headerWidth: 90, headerExtra: 24 })).toBe(132);
   });
 
   test("下限と上限に収める", () => {

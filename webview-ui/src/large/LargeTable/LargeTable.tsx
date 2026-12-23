@@ -20,7 +20,7 @@ import {
 } from "./cellNavigation";
 import { autoColumnWidth, measureTextWidth } from "./columnWidth";
 import { LargeCellEditor } from "./LargeCellEditor";
-import { isInRange } from "./largeSelection";
+import { clampRange, isInRange, rangeCellCount } from "./largeSelection";
 import styles from "./LargeTable.module.scss";
 import { computeScrollScale, rowDomTop, toDomOffset, toVirtualOffset } from "./scrollScaling";
 import { useDragAutoScroll } from "./useDragAutoScroll";
@@ -80,6 +80,8 @@ export interface LargeTableProps {
   clipboard?: LargeTableClipboard;
   /** 利用者に知らせるメッセージ（コピー・貼り付けの上限を超えたときなど）。null は前のメッセージを消す */
   onNotice?: (message: string | null) => void;
+  /** 選択しているデータのセル数が変わったとき（選択が無い・ヘッダーなら 0） */
+  onSelectedCellCountChange?: (count: number) => void;
 }
 
 /** セルの DOM を探すためのキー（ヘッダーは行 -1） */
@@ -103,7 +105,8 @@ const sortIndicator = (sort: SortState | null, col: number) =>
  * - セルの選択（クリック・移動キー・Tab・Ctrl+A）と矩形の範囲選択（ドラッグ・Shift+クリック・Shift+移動キー。
  *   ドラッグで表の端まで動かすと自動でスクロールする）、
  *   行番号・列ヘッダーのクリックで行・列の全体を選択する（useLargeSelection.ts）。
- *   列幅は列ヘッダーの右端のドラッグ・ダブルクリックで変える（useLargeColumnWidths.ts）。
+ *   列幅は列ヘッダーの右端のドラッグ・ダブルクリックで変える（useLargeColumnWidths.ts）。表の幅には合わせない。
+ *   行番号列は横スクロールしても左に固定する。
  * - セル・ヘッダーの編集、行の挿入・削除（行番号・セルの右クリックメニュー、Ctrl+Shift+I/B/D）。
  *   編集は source.applyOps に渡す（useLargeTableEditing.ts）。source が applyOps を持たない・readOnly のときは選択だけ
  * - 範囲の Ctrl+C / Ctrl+X / Ctrl+V / Delete（useLargeRangeActions.ts。10万セルまで。readOnly のときはコピーだけ）
@@ -119,6 +122,7 @@ export function LargeTable({
   onSelectionChange,
   clipboard,
   onNotice,
+  onSelectedCellCountChange,
 }: LargeTableProps) {
   useRowSource(source);
   const rowCount = source.rowCount;
@@ -276,13 +280,13 @@ export function LargeTable({
       return;
     }
     if (cursor.revealColumnRef.current) {
-      const start = columns.columnStart(focusedCell.col, indexWidth);
-      // 先頭の列は、行番号が見える左端まで戻す
+      // 左に固定した行番号列の分を除いた、右側の表示領域に収める（列の位置も行番号列の右端からの距離にする）
+      const start = columns.columnStart(focusedCell.col, 0);
       const left = revealHorizontalOffset(
-        focusedCell.col === 0 ? 0 : start,
+        start,
         start + columns.widthOf(focusedCell.col),
         element.scrollLeft,
-        element.clientWidth
+        element.clientWidth - indexWidth
       );
       if (left !== null) {
         element.scrollLeft = left;
@@ -305,6 +309,7 @@ export function LargeTable({
   const adjustDraggedCell = useDragAutoScroll({
     scrollRef,
     headerHeight,
+    indexWidth,
     cursor,
     bounds: { rowCount, colCount: header.length },
   });
@@ -315,6 +320,14 @@ export function LargeTable({
   useEffect(() => {
     onSelectionChangeRef.current?.(focusedCell);
   }, [focusedCell]);
+
+  const selectedRange = clampRange(selection, { rowCount, colCount: header.length });
+  const selectedCellCount = selectedRange ? rangeCellCount(selectedRange) : 0;
+  const onSelectedCellCountChangeRef = useRef(onSelectedCellCountChange);
+  onSelectedCellCountChangeRef.current = onSelectedCellCountChange;
+  useEffect(() => {
+    onSelectedCellCountChangeRef.current?.(selectedCellCount);
+  }, [selectedCellCount]);
 
   // 検索で一致したセルを選択し、その行が表示領域の先頭になる位置へスクロールする。
   // フォーカスは検索欄に残す（select の第2引数 false）。ジャンプは DOM の位置へ変換して設定する
