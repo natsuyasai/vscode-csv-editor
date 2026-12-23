@@ -95,10 +95,14 @@ React ベースの webview UI を持つ CSV エディタの VSCode 拡張機能�
 - `messageTypeToExtension.ts`: Webview → 拡張機能 メッセージ (init, applyOps, reload, save)
 - データフロー: VSCode Document ↔ Extension ↔ Webview
   - 拡張機能 → Webview は全文（init / 外部変更 / resync）。送るたびに epoch を +1 する
-  - Webview → 拡張機能は編集差分（`applyOps { epoch, ops: RowOp[] }`、300ms デバウンスでまとめて送る）。拡張機能は該当行の範囲だけを `WorkspaceEdit` で置き換える
+  - Webview → 拡張機能は編集差分（`applyOps { epoch, ops: RowOp[] }`、最初の 1 件はすぐ送り、続く編集は 300ms デバウンスでまとめて送る）。拡張機能は該当行の範囲だけを `WorkspaceEdit` で置き換える
   - epoch 不一致・適用失敗・適用後の行構造の不一致では、拡張機能が全文を送り直し、webview は保留中の操作を捨てて作り直す
   - `save` は payload を持たない。webview は保留中の操作を送ってから `save` を送る
   - エコー抑止は自分で適用した編集後の `document.version` で行う
+
+### ショートカットの二重実行
+
+VSCode は webview で押されたキーを、`preventDefault` に関係なく自分のショートカットとしても実行する。標準の割り当てと重なるキーを webview で処理するときは、`package.json` の `keybindings` で何もしないコマンド `csv-editor.handledByTable` に置き換える（通常モードの Undo / Redo、全選択、Ctrl+Shift+D など）。jsdom・Storybook では再現しないため、実際の VSCode で確認する。
 
 ## 大容量モード（Large File Mode）
 
@@ -108,5 +112,6 @@ React ベースの webview UI を持つ CSV エディタの VSCode 拡張機能�
 - **拡張機能側**: `src/large/`（検索・ソート・フィルタは worker。esbuild の別エントリ `largeCsvWorker`）。純粋ロジックは `src/shared/large/`。
 - **webview 側**: `webview-ui/src/large/`。
 - **メッセージ**: `src/message/largeMessages.ts`（`large/*`）。
-- **検索・ソート・フィルタの規則**は通常モード（TanStack Table の既定と `useTableSearch`）に合わせてある（`src/shared/large/query.ts`）。通常モード側の規則を変えたら、こちらも揃える。
+- **検索・フィルタの規則**は通常モード（`tableSearch.ts` の既定と TanStack Table の `includesString`）に合わせてある（`src/shared/large/query.ts`）。通常モード側の規則を変えたら、こちらも揃える。
+- **ソートの規則**は `src/shared/sort/cellSort.ts` の 1 か所にあり、両モードで共通。
 - **提供しない機能**は `src/large/largeRestrictions.ts` に列挙する（webview に表示される）。
