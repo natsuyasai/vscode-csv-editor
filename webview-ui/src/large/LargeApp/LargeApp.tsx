@@ -18,6 +18,7 @@ import {
   type QuerySnapshot,
   type SearchContext,
 } from "./LargeQueryController";
+import { useSearchDirection } from "./useSearchDirection";
 
 export type LargeInitMessage = Extract<LargeMessageToWebview, { type: "large/init" }>;
 
@@ -90,6 +91,7 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
     return created;
   });
   const [allocateHandle] = useState(() => () => allocator.next());
+  const searchDirectionRef = useSearchDirection();
 
   const handleMessage = useCallback(
     (message: LargeMessageToWebview) => {
@@ -238,7 +240,9 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
             statusText={searchStatusText(query, source.header)}
             machedCount={0}
             searchedSelectedItemIdx={0}
-            onSearch={(text) => controller.submitSearch(text, searchContext())}
+            onSearch={(text) =>
+              controller.submitSearch(text, searchContext(), searchDirectionRef.current)
+            }
             onNext={() => controller.continueSearch("forward", searchContext())}
             onPrevious={() => controller.continueSearch("backward", searchContext())}
             onClose={() => setSearchOpen(false)}

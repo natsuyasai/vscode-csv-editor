@@ -451,6 +451,42 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     });
   });
 
+  const changeQueryAndPress = (query: string, shiftKey: boolean) => {
+    fireEvent.change(searchbox(), { target: { value: query } });
+    act(() => {
+      fireEvent.keyDown(searchbox(), { key: "Enter", shiftKey });
+    });
+  };
+
+  Scenario(
+    "検索語を変えた直後の Shift+Enter は後方に探し、その後の Enter は前方に探す",
+    ({ Given, When, Then }) => {
+      Given("100万行の大容量ファイルで「abc」が50万行目の「name」列に一致している", () => {
+        open();
+        openSearchAndSubmit("abc");
+        ext.found(ext.last("large/search").jobId, { row: 499_999, col: 1 });
+      });
+      When("検索語を「xyz」に変えて Shift+Enter を押す", () => changeQueryAndPress("xyz", true));
+      Then("50万行目から後方に「xyz」を探す検索が要求される", () => {
+        expect(ext.last("large/search")).toEqual({
+          type: "large/search",
+          jobId: 2,
+          query: "xyz",
+          from: 499_999,
+          direction: "backward",
+        });
+      });
+      When("検索語を「abc」に変えて Enter を押す", () => changeQueryAndPress("abc", false));
+      Then("50万行目から前方に「abc」を探す検索が要求される", () => {
+        expect(ext.last("large/search")).toMatchObject({
+          query: "abc",
+          from: 499_999,
+          direction: "forward",
+        });
+      });
+    }
+  );
+
   Scenario(
     "行インデックスを作成している間は検索・ソート・フィルタを使えない",
     ({ Given, When, Then }) => {

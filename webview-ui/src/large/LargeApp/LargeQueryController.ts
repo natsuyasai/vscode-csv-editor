@@ -166,13 +166,17 @@ export class LargeQueryController {
     }, FILTER_DEBOUNCE_MS);
   }
 
-  /** 検索語の確定（Enter）。前回と同じ語で一致している最中なら続きの検索になる */
-  submitSearch(query: string, context: SearchContext): void {
+  /** 検索語の確定（Enter。direction は前へなら backward）。前回と同じ語で一致している最中なら続きの検索になる */
+  submitSearch(
+    query: string,
+    context: SearchContext,
+    direction: LargeSearchDirection = "forward"
+  ): void {
     if (query === "") {
       return;
     }
     const fresh = query !== this.lastQuery || this.snapshot.match === null;
-    this.search(query, "forward", fresh, context);
+    this.search(query, direction, fresh, context);
   }
 
   /** 前へ/次へ。まだ検索していなければ何もしない */

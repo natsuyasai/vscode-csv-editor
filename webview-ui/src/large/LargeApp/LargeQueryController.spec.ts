@@ -275,6 +275,28 @@ describe("LargeQueryController", () => {
   });
 
   describe("検索", () => {
+    test("後方への新しい検索は、選択セルの行から backward で送る", () => {
+      const { controller, ofType } = setup();
+      controller.submitSearch("abc", { rowCount: 1000, selectedRow: 40 }, "backward");
+      expect(ofType("large/search")).toEqual([
+        { type: "large/search", jobId: 1, query: "abc", from: 40, direction: "backward" },
+      ]);
+    });
+
+    test("一致している最中に語を変えた後方の検索は、直前の一致を基準にしない", () => {
+      const { controller, found, ofType } = setup();
+      controller.submitSearch("abc", CTX);
+      found(1, 5, 1);
+      controller.submitSearch("xyz", { rowCount: 1000, selectedRow: 5 }, "backward");
+      expect(ofType("large/search")[1]).toEqual({
+        type: "large/search",
+        jobId: 2,
+        query: "xyz",
+        from: 5,
+        direction: "backward",
+      });
+    });
+
     test("選択セルの行を from にして large/search を送る", () => {
       const { controller, ofType } = setup();
       controller.submitSearch("abc", { rowCount: 1000, selectedRow: 40 });
