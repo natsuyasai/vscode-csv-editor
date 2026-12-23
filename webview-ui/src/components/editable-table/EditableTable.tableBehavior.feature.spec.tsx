@@ -78,9 +78,9 @@ const rowByCellValue = (value: string) => {
 const headerThs = () =>
   Array.from(document.querySelectorAll<HTMLElement>("thead tr:first-child th")).slice(1);
 const headerTexts = () =>
-  headerThs().map((th) => (th.textContent ?? "").replace(/ [🔼🔽]/u, "").trim());
+  headerThs().map((th) => (th.textContent ?? "").replace(/[↕🔼🔽]/u, "").trim());
 const headerThOf = (name: string) => {
-  const th = headerThs().find((h) => (h.textContent ?? "").replace(/ [🔼🔽]/u, "").trim() === name);
+  const th = headerThs().find((h) => (h.textContent ?? "").replace(/[↕🔼🔽]/u, "").trim() === name);
   if (!th) throw new Error(`header ${name} not found`);
   return th;
 };
@@ -148,7 +148,8 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     if (expected === "なし") {
       expect(text).not.toMatch(/[🔼🔽]/u);
     } else {
-      expect(text).toContain(` ${expected}`);
+      // 表示は見出しのソートボタンにある
+      expect(text).toContain(expected);
     }
   };
   const toggleFilters = () => {

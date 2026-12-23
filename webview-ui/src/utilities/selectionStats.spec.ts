@@ -2,23 +2,7 @@ import {
   computeSelectionStats,
   formatStatNumber,
   parseCellNumber,
-  toSelectionRect,
 } from "@/utilities/selectionStats";
-
-describe("toSelectionRect", () => {
-  it("選択がなければ null", () => {
-    expect(toSelectionRect(new Set())).toBeNull();
-  });
-
-  it("選択中のセルのキーを囲む矩形にする", () => {
-    expect(toSelectionRect(new Set(["3-2", "1-1", "2-4"]))).toEqual({
-      startRow: 1,
-      endRow: 3,
-      startCol: 1,
-      endCol: 4,
-    });
-  });
-});
 
 describe("parseCellNumber", () => {
   it.each([

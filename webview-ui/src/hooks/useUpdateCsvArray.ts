@@ -1,4 +1,4 @@
-import { inheritRowId } from "@/utilities/rowIdentity";
+import { getRowId, inheritRowId } from "@/utilities/rowIdentity";
 import { useHistory } from "./useHistory";
 
 const NEW_COLUMN_HEADER = "new column";
@@ -46,39 +46,42 @@ export function useUpdateCsvArray(
     );
   }
 
-  function insertRow(insertRowIdx: number) {
+  /** data 行の位置 insertRowIdx に空の行を count 行入れて、追加した行の行IDを返す */
+  function insertRows(insertRowIdx: number, count: number): string[] {
     if (isEmptyCsv()) {
       // 空ファイルは1列のCSVとして作成する（ヘッダー有効時はヘッダー行も作る）
-      setCSVArrayAndPushHistory(isIgnoreHeaderRow ? [[""]] : [[NEW_COLUMN_HEADER], [""]]);
-      return;
+      const rows = Array.from({ length: count }, () => [""]);
+      setCSVArrayAndPushHistory(isIgnoreHeaderRow ? rows : [[NEW_COLUMN_HEADER], ...rows]);
+      return rows.map(getRowId);
     }
-    const newRow = csvArray[0].map(() => "");
+    const newRows = Array.from({ length: count }, () => csvArray[0].map(() => ""));
     // insertRowIdx はデータ行(ヘッダー行を除く)の位置。範囲外は先頭/末尾に丸める
     const headerOffset = isIgnoreHeaderRow ? 0 : 1;
     const dataRowCount = csvArray.length - headerOffset;
     const position = Math.min(Math.max(insertRowIdx, 0), dataRowCount) + headerOffset;
-    const updatedCSVArray = [...csvArray];
-    updatedCSVArray.splice(position, 0, newRow);
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    setCSVArrayAndPushHistory([
+      ...csvArray.slice(0, position),
+      ...newRows,
+      ...csvArray.slice(position),
+    ]);
+    return newRows.map(getRowId);
+  }
+
+  function insertRow(insertRowIdx: number) {
+    insertRows(insertRowIdx, 1);
+  }
+
+  /** 指定したデータ行をまとめて削除する */
+  function deleteRows(deleteRowIndices: number[]) {
+    const headerOffset = isIgnoreHeaderRow ? 0 : 1;
+    const targets = new Set(deleteRowIndices.map((index) => index + headerOffset));
+    setCSVArrayAndPushHistory(
+      csvArray.filter((_, position) => position < headerOffset || !targets.has(position))
+    );
   }
 
   function deleteRow(deleteRowIdx: number) {
-    const reducer = (acc: string[][], row: string[], index: number) => {
-      if (index !== deleteRowIdx) {
-        acc.push(row);
-      }
-      return acc;
-    };
-    if (isIgnoreHeaderRow) {
-      const updatedCSVArray = [...csvArray.reduce(reducer, [] as Array<Array<string>>)];
-      setCSVArrayAndPushHistory(updatedCSVArray);
-    } else {
-      const updatedCSVArray = [
-        csvArray[0],
-        ...csvArray.slice(1).reduce(reducer, [] as Array<Array<string>>),
-      ];
-      setCSVArrayAndPushHistory(updatedCSVArray);
-    }
+    deleteRows([deleteRowIdx]);
   }
 
   function updateRow(updatedRows: Array<Record<string, string>>) {
@@ -100,7 +103,7 @@ export function useUpdateCsvArray(
     updateCells([{ rowIdx, colIdx, value: text }]);
   }
 
-  function insertCol(insertColIdx: number) {
+  function insertCols(insertColIdx: number, count: number) {
     if (isEmptyCsv()) {
       setCSVArrayAndPushHistory(isIgnoreHeaderRow ? [[""]] : [[NEW_COLUMN_HEADER]]);
       return;
@@ -108,22 +111,31 @@ export function useUpdateCsvArray(
     const updatedCSVArray = csvArray.map((row, rowIdx) => {
       const newRow = [...row];
       const isHeaderRow = !isIgnoreHeaderRow && rowIdx === 0;
-      newRow.splice(insertColIdx, 0, isHeaderRow ? NEW_COLUMN_HEADER : "");
+      const added = Array<string>(count).fill(isHeaderRow ? NEW_COLUMN_HEADER : "");
+      newRow.splice(insertColIdx, 0, ...added);
+      return inheritRowId(row, newRow);
+    });
+    setCSVArrayAndPushHistory(updatedCSVArray);
+  }
+
+  function insertCol(insertColIdx: number) {
+    insertCols(insertColIdx, 1);
+  }
+
+  function deleteCols(deleteColIdx: number, count: number) {
+    if (csvArray.length === 0) {
+      return;
+    }
+    const updatedCSVArray = csvArray.map((row) => {
+      const newRow = [...row];
+      newRow.splice(deleteColIdx, count);
       return inheritRowId(row, newRow);
     });
     setCSVArrayAndPushHistory(updatedCSVArray);
   }
 
   function deleteCol(deleteColIdx: number) {
-    if (csvArray.length === 0) {
-      return;
-    }
-    const updatedCSVArray = csvArray.map((row) => {
-      const newRow = [...row];
-      newRow.splice(deleteColIdx, 1);
-      return inheritRowId(row, newRow);
-    });
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    deleteCols(deleteColIdx, 1);
   }
 
   function updateCol(idx: number, text: string) {
@@ -179,14 +191,15 @@ export function useUpdateCsvArray(
   /**
    * 複数のセルを1回の履歴で書き換える。rowIdx はデータ行の位置。
    * 表の範囲外への書き込みは無視する（不揃いな行を作らない）。
-   * `expand` を指定すると、足りない列を全行に、足りない行を末尾に足してから書き込む
+   * `expand` を指定すると、足りない列を全行に、足りない行を末尾に足してから書き込む。
+   * 足した行の行IDを返す
    */
   function updateCells(
     cells: Array<{ rowIdx: number; colIdx: number; value: string }>,
     { expand = false }: { expand?: boolean } = {}
-  ) {
+  ): string[] {
     if (csvArray.length === 0) {
-      return;
+      return [];
     }
 
     const headerOffset = isIgnoreHeaderRow ? 0 : 1;
@@ -236,18 +249,23 @@ export function useUpdateCsvArray(
 
     // 何も変わらない場合は履歴に積まない（やり直しの履歴も残す）
     if (copiedRows.size === 0) {
-      return;
+      return [];
     }
     setCSVArrayAndPushHistory(updatedCSVArray);
+    return updatedCSVArray.slice(csvArray.length).map(getRowId);
   }
 
   return {
     createTable,
     insertRow,
+    insertRows,
     deleteRow,
+    deleteRows,
     updateRow,
     insertCol,
+    insertCols,
     deleteCol,
+    deleteCols,
     updateCol,
     updateCell,
     updateCells,

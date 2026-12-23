@@ -65,7 +65,7 @@ describe("useUpdateCsvArray 変化のない更新", () => {
     const context = setup();
 
     act(() =>
-      context.hook.result.current.updateCells([
+      void context.hook.result.current.updateCells([
         { rowIdx: 0, colIdx: 1, value: "apple" },
         { rowIdx: 1, colIdx: 1, value: "kiwi" },
       ])

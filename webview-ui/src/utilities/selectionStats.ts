@@ -1,12 +1,5 @@
 import { parseNumber } from "@shared/sort/cellSort";
-
-/** 選択範囲（表示位置の矩形。端の行・列を含む） */
-export interface SelectionRect {
-  startRow: number;
-  endRow: number;
-  startCol: number;
-  endCol: number;
-}
+import type { CellRange } from "./cellRange";
 
 export interface SelectionStats {
   cellCount: number;
@@ -16,33 +9,12 @@ export interface SelectionStats {
   average: number | null;
 }
 
-/**
- * 選択中のセルのキー("行-列")を囲む矩形。
- * Math.min(...配列) の展開は大きな選択で引数の数の上限を超えるため、ループで求める
- */
-export function toSelectionRect(selectedCells: ReadonlySet<string>): SelectionRect | null {
-  if (selectedCells.size === 0) {
-    return null;
-  }
-  const rect = { startRow: Infinity, endRow: -Infinity, startCol: Infinity, endCol: -Infinity };
-  for (const key of selectedCells) {
-    const separator = key.indexOf("-");
-    const row = Number(key.slice(0, separator));
-    const col = Number(key.slice(separator + 1));
-    rect.startRow = Math.min(rect.startRow, row);
-    rect.endRow = Math.max(rect.endRow, row);
-    rect.startCol = Math.min(rect.startCol, col);
-    rect.endCol = Math.max(rect.endCol, col);
-  }
-  return rect;
-}
-
 /** セルの値を数値として読む。数値とみなす規則はソートと同じにする */
 export const parseCellNumber = (text: string): number | null => parseNumber(text.trim());
 
 /** rows は表示中の行（ソート・フィルター後の並び）で、値は "col0" などのキーで持つ */
 export function computeSelectionStats(
-  rect: SelectionRect,
+  rect: CellRange,
   rows: ReadonlyArray<Record<string, string>>
 ): SelectionStats {
   const endRow = Math.min(rect.endRow, rows.length - 1);

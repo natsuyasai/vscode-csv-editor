@@ -1,9 +1,6 @@
 import { FC, useDeferredValue, useMemo } from "react";
-import {
-  computeSelectionStats,
-  formatStatNumber,
-  type SelectionRect,
-} from "@/utilities/selectionStats";
+import type { CellRange } from "@/utilities/cellRange";
+import { computeSelectionStats, formatStatNumber } from "@/utilities/selectionStats";
 import styles from "./StatusBar.module.scss";
 
 export interface StatusBarProps {
@@ -13,7 +10,7 @@ export interface StatusBarProps {
   columnCount: number;
   isFiltering: boolean;
   /** 選択範囲（表示位置）。選択がなければ null */
-  selection: SelectionRect | null;
+  selection: CellRange | null;
 }
 
 export const StatusBar: FC<StatusBarProps> = ({

@@ -292,7 +292,8 @@ describe("EditableTable ソート中の表示位置整合性", () => {
 });
 
 describe("EditableTable ソート中の行挿入・削除", () => {
-  it("行選択後のヘッダーからの行挿入は選択した行の位置に挿入される", () => {
+  // 仕様変更: ツールバーの「行を追加」は選択している行の下に入れる
+  it("行選択後のヘッダーからの行挿入は選択した行の下に挿入される", () => {
     const { setCSVArray } = setup();
     sortByNum();
     fireEvent.click(rowIndexCellOf("c"));
@@ -301,8 +302,8 @@ describe("EditableTable ソート中の行挿入・削除", () => {
       ["name", "num"],
       ["a", "3"],
       ["b", "1"],
-      ["", ""],
       ["c", "2"],
+      ["", ""],
     ]);
   });
 

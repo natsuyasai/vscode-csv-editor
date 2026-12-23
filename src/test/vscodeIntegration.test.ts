@@ -71,6 +71,26 @@ suite("VSCodeとの連携", () => {
     }
   });
 
+  test("元に戻す・やり直し・全選択は表だけが処理する", () => {
+    const bindings = (readManifest().contributes.keybindings ?? []).filter(
+      (b) => b.command === NOOP_COMMAND
+    );
+    const has = (key: string, mac: string, viewType: string) =>
+      bindings.some(
+        (b) =>
+          b.key === key &&
+          b.mac === mac &&
+          b.when?.includes(`activeCustomEditorId == ${viewType}`) &&
+          b.when.includes("!inputFocus")
+      );
+    assert.ok(has("ctrl+z", "cmd+z", VIEW_TYPES[0]));
+    assert.ok(has("ctrl+y", "cmd+y", VIEW_TYPES[0]));
+    assert.ok(has("ctrl+shift+z", "cmd+shift+z", VIEW_TYPES[0]));
+    assert.ok(VIEW_TYPES.every((viewType) => has("ctrl+a", "cmd+a", viewType)));
+    // 大容量モードの Undo / Redo は VSCode の履歴を使う
+    assert.ok(!has("ctrl+z", "cmd+z", VIEW_TYPES[1]));
+  });
+
   test("何もしないコマンドはコマンドパレットに出ない", async () => {
     await getExtension().activate();
     const commands = await vscode.commands.getCommands(true);

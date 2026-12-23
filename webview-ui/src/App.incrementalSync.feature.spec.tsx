@@ -73,7 +73,8 @@ function elapseDebounce() {
   });
 }
 
-describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachScenario }) => {
+describeFeature(feature, (context) => {
+  const { Background, Scenario, ScenarioOutline, BeforeEachScenario, AfterEachScenario } = context;
   let mountCount = 0;
 
   BeforeEachScenario(() => {
@@ -95,13 +96,15 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("編集すると差分の操作が送られる", ({ When, And, Then }) => {
+  /** 1件目はすぐに送られるため、送信の記録を空にして2件目以降を確かめる */
+  const editAndForget = () => {
+    fireEvent.click(screen.getByText("editRow1"));
+    recorder.sent = [];
+  };
+
+  Scenario("最初の編集は待たずに差分の操作が送られる", ({ When, And, Then }) => {
     When('2行目を "1,9" に編集する', () => {
       fireEvent.click(screen.getByText("editRow1"));
-    });
-    And("デバウンスの時間が経過する", () => {
-      expect(sent()).toHaveLength(0);
-      elapseDebounce();
     });
     Then("拡張機能へ1回だけ操作が送られる", () => {
       expect(sent()).toHaveLength(1);
@@ -114,14 +117,18 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("デバウンス中の複数編集は順序を保って1回で送られる", ({ When, And, Then }) => {
-    When('2行目を "1,9" に編集する', () => {
-      fireEvent.click(screen.getByText("editRow1"));
-    });
-    And('末尾に "3,3" の行を追加する', () => {
+  Scenario("続く編集はデバウンスして順序を保ってまとめて送られる", ({ Given, When, And, Then }) => {
+    Given('2行目を "1,9" に編集して送っている', editAndForget);
+    When('末尾に "3,3" の行を追加する', () => {
       fireEvent.click(screen.getByText("appendRow"));
     });
-    And("デバウンスの時間が経過する", () => {
+    And('最終行を "5,6,7" に編集する', () => {
+      fireEvent.click(screen.getByText("editLastRow"));
+    });
+    Then("拡張機能へ何も送られない", () => {
+      expect(sent()).toHaveLength(0);
+    });
+    When("デバウンスの時間が経過する", () => {
       elapseDebounce();
     });
     Then("拡張機能へ1回だけ操作が送られる", () => {
@@ -130,21 +137,62 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
     And("送られた操作は編集した順に 2 件である", () => {
       expect(sent()[0].ops).toEqual([
-        { type: "replaceRows", start: 1, deleteCount: 1, rows: [["1", "9"]] },
         { type: "replaceRows", start: 3, deleteCount: 0, rows: [["3", "3"]] },
+        { type: "replaceRows", start: 3, deleteCount: 1, rows: [["5", "6", "7"]] },
       ]);
     });
   });
 
-  Scenario("送る操作には最後に受け取ったエポックが付く", ({ Given, When, And, Then }) => {
+  Scenario(
+    "デバウンスの時間が経過した後の編集は再び待たずに送られる",
+    ({ Given, When, And, Then }) => {
+      Given('2行目を "1,9" に編集して送っている', editAndForget);
+      And("デバウンスの時間が経過する", () => {
+        elapseDebounce();
+      });
+      When('末尾に "3,3" の行を追加する', () => {
+        fireEvent.click(screen.getByText("appendRow"));
+      });
+      Then("拡張機能へ1回だけ操作が送られる", () => {
+        expect(sent()).toHaveLength(1);
+      });
+    }
+  );
+
+  ScenarioOutline(
+    "画面が隠れるときは保留中の操作をすぐに送る",
+    ({ Given, When, And, Then }, vars) => {
+      Given('2行目を "1,9" に編集して送っている', editAndForget);
+      And('末尾に "3,3" の行を追加する', () => {
+        fireEvent.click(screen.getByText("appendRow"));
+      });
+      When("<出来事>", () => {
+        act(() => {
+          if (String(vars["出来事"]) === "画面が非表示になる") {
+            Object.defineProperty(document, "visibilityState", {
+              configurable: true,
+              value: "hidden",
+            });
+            document.dispatchEvent(new Event("visibilitychange"));
+            Reflect.deleteProperty(document, "visibilityState");
+          } else {
+            window.dispatchEvent(new Event("pagehide"));
+          }
+        });
+      });
+      Then("拡張機能へ1回だけ操作が送られる", () => {
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0].type).toBe("applyOps");
+      });
+    }
+  );
+
+  Scenario("送る操作には最後に受け取ったエポックが付く", ({ Given, When, Then }) => {
     Given('拡張機能からエポック 6 で "x,y\\n0,0\\n" の全文を受け取っている', () => {
       receiveUpdate(6, "x,y\n0,0\n");
     });
     When('2行目を "1,9" に編集する', () => {
       fireEvent.click(screen.getByText("editRow1"));
-    });
-    And("デバウンスの時間が経過する", () => {
-      elapseDebounce();
     });
     Then("送られた操作のエポックは 6 である", () => {
       expect(sent()).toHaveLength(1);
@@ -152,9 +200,10 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("保存時は保留中の操作を送ってから保存する", ({ When, And, Then }) => {
-    When('2行目を "1,9" に編集する', () => {
-      fireEvent.click(screen.getByText("editRow1"));
+  Scenario("保存時は保留中の操作を送ってから保存する", ({ Given, When, And, Then }) => {
+    Given('2行目を "1,9" に編集して送っている', editAndForget);
+    When('末尾に "3,3" の行を追加する', () => {
+      fireEvent.click(screen.getByText("appendRow"));
     });
     And("保存する", () => {
       fireEvent.click(screen.getByText("apply"));
@@ -164,7 +213,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
         {
           type: "applyOps",
           epoch: 5,
-          ops: [{ type: "replaceRows", start: 1, deleteCount: 1, rows: [["1", "9"]] }],
+          ops: [{ type: "replaceRows", start: 3, deleteCount: 0, rows: [["3", "3"]] }],
         },
         { type: "save" },
       ]);
@@ -186,9 +235,10 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("拡張機能から全文が届くと保留中の操作は捨てられる", ({ When, And, Then }) => {
-    When('2行目を "1,9" に編集する', () => {
-      fireEvent.click(screen.getByText("editRow1"));
+  Scenario("拡張機能から全文が届くと保留中の操作は捨てられる", ({ Given, When, And, Then }) => {
+    Given('2行目を "1,9" に編集して送っている', editAndForget);
+    When('末尾に "3,3" の行を追加する', () => {
+      fireEvent.click(screen.getByText("appendRow"));
     });
     And('拡張機能からエポック 6 で "x,y\\n0,0\\n" の全文を受け取る', () => {
       receiveUpdate(6, "x,y\n0,0\n");
@@ -209,15 +259,12 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("編集していない不揃いな行は操作に含まれない", ({ Given, When, And, Then }) => {
+  Scenario("編集していない不揃いな行は操作に含まれない", ({ Given, When, Then }) => {
     Given('拡張機能からエポック 6 で "a,b,c\\n1\\n2,3,4\\n" の全文を受け取っている', () => {
       receiveUpdate(6, "a,b,c\n1\n2,3,4\n");
     });
     When('最終行を "5,6,7" に編集する', () => {
       fireEvent.click(screen.getByText("editLastRow"));
-    });
-    And("デバウンスの時間が経過する", () => {
-      elapseDebounce();
     });
     Then('送られた操作は 2 行目から 1 行を [["5","6","7"]] に置き換えるものだけである', () => {
       // 表示用に空セルで埋めた2行目("1","","")は送られない

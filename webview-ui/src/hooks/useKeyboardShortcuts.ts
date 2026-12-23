@@ -14,7 +14,7 @@ export interface KeyboardShortcut {
   handler: (event: KeyboardEvent) => void;
   preventDefault?: boolean;
   stopPropagation?: boolean;
-  condition?: () => boolean;
+  condition?: (event: KeyboardEvent) => boolean;
 }
 
 interface UseKeyboardShortcutsOptions {
@@ -45,7 +45,7 @@ export function useKeyboardShortcuts({
             continue;
           }
           // 条件チェック
-          if (shortcut.condition && !shortcut.condition()) {
+          if (shortcut.condition && !shortcut.condition(event)) {
             continue;
           }
 

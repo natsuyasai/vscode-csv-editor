@@ -43,7 +43,7 @@ describe("useUpdateCsvArray 行ID", () => {
     const ctx = setup();
     const before = ids(ctx.initial);
     act(() =>
-      ctx.hook.result.current.updateCells([
+      void ctx.hook.result.current.updateCells([
         { rowIdx: 0, colIdx: 0, value: "X" },
         { rowIdx: 2, colIdx: 1, value: "Y" },
       ])

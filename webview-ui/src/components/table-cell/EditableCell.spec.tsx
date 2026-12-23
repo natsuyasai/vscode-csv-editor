@@ -17,7 +17,7 @@ const createMockProps = (
     options: {
       meta: {
         updateData: vi.fn(),
-        selectedCells: new Set(),
+        isCellSelected: () => false,
         handleCellMouseDown: vi.fn(),
         handleCellMouseEnter: vi.fn(),
         handleCellMouseUp: vi.fn(),
@@ -93,7 +93,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -158,7 +158,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -197,7 +197,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -238,7 +238,7 @@ describe("EditableCell", () => {
         options: {
           meta: {
             updateData: mockUpdateData,
-            selectedCells: new Set(),
+            isCellSelected: () => false,
             handleCellMouseDown: vi.fn(),
             handleCellMouseEnter: vi.fn(),
             handleCellMouseUp: vi.fn(),
@@ -276,7 +276,12 @@ describe("EditableCell", () => {
         <EditableCell
           {...createMockProps({
             table: {
-              options: { meta: { selectedCells: new Set(["0-0"]), fillHandleCell: { row, col: 0 } } },
+              options: {
+                meta: {
+                  isCellSelected: (r: number, c: number) => r === 0 && c === 0,
+                  fillHandleCell: { row, col: 0 },
+                },
+              },
               getRowModel: () => ({ rows: [{ index: 0 }] }),
             } as never,
           })}
@@ -291,12 +296,11 @@ describe("EditableCell", () => {
   });
 
   it("should render with selected state", () => {
-    const selectedCells = new Set(["0-0"]);
     const props = createMockProps({
       table: {
         options: {
           meta: {
-            selectedCells,
+            isCellSelected: (row: number, col: number) => row === 0 && col === 0,
             fillHandleCell: { row: 0, col: 0 },
             updateData: vi.fn(),
             handleCellMouseDown: vi.fn(),
@@ -411,7 +415,7 @@ describe("EditableCell 行の高さ", () => {
       row: { index: 2 } as never,
       table: {
         options: {
-          meta: { selectedCells: new Set(), getViewRowIndex: () => 0, getRowHeight },
+          meta: { getViewRowIndex: () => 0, getRowHeight },
         },
         getRowModel: () => ({ rows: [{ index: 2 }, { index: 0 }, { index: 1 }] }),
       } as never,

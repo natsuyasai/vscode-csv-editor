@@ -54,11 +54,7 @@ const cellOf = (canvasElement: HTMLElement, name: string, colIdx = 0) => {
 
 const sortByNum = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
-  const header = canvas.getByText("num").closest<HTMLElement>("[tabindex]")!;
-  // フォーカス→クリックで選択→Enterでソート
-  header.focus();
-  await userEvent.click(header);
-  await userEvent.keyboard("{Enter}");
+  await userEvent.click(canvas.getByRole("button", { name: "列「num」をソート" }));
   await waitFor(() => expect(viewOrder(canvasElement)).toEqual(["c", "d", "a", "b"]));
 };
 

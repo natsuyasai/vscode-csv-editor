@@ -29,7 +29,7 @@ describe("useUpdateCsvArray.updateCells 表の範囲外への書き込み", () =
     const { hook, commits } = setup();
 
     act(() =>
-      hook.result.current.updateCells([
+      void hook.result.current.updateCells([
         { rowIdx: 0, colIdx: 2, value: "x" },
         { rowIdx: 1, colIdx: 0, value: "y" },
         { rowIdx: 0, colIdx: -1, value: "z" },
@@ -44,7 +44,7 @@ describe("useUpdateCsvArray.updateCells 表の範囲外への書き込み", () =
     const { hook } = setup();
 
     act(() =>
-      hook.result.current.updateCells(
+      void hook.result.current.updateCells(
         [
           { rowIdx: 0, colIdx: 2, value: "x" },
           { rowIdx: 2, colIdx: 3, value: "y" },
@@ -64,7 +64,7 @@ describe("useUpdateCsvArray.updateCells 表の範囲外への書き込み", () =
   it("広げた列と行は1回の元に戻すで消える", () => {
     const { hook, commits } = setup();
     act(() =>
-      hook.result.current.updateCells([{ rowIdx: 3, colIdx: 3, value: "x" }], { expand: true })
+      void hook.result.current.updateCells([{ rowIdx: 3, colIdx: 3, value: "x" }], { expand: true })
     );
     expect(commits).toHaveLength(1);
 
@@ -78,7 +78,7 @@ describe("useUpdateCsvArray.updateCells 表の範囲外への書き込み", () =
     const { hook } = setup(true);
 
     act(() =>
-      hook.result.current.updateCells([{ rowIdx: 1, colIdx: 2, value: "x" }], { expand: true })
+      void hook.result.current.updateCells([{ rowIdx: 1, colIdx: 2, value: "x" }], { expand: true })
     );
 
     expect(hook.result.current.csv).toEqual([

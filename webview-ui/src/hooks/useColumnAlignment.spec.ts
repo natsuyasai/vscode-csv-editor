@@ -168,3 +168,15 @@ describe("useColumnAlignment 列の挿入・削除・移動への追従 (#86)", 
     expect(result.current.getColumnAlignment(1)).toBeUndefined();
   });
 });
+
+describe("useColumnAlignment 複数列の選択", () => {
+  it("選択している列のすべてに配置を適用する", () => {
+    const { result } = renderHook(() => useColumnAlignment(1, 3));
+    const alignment: CellAlignment = { vertical: "top", horizontal: "right" };
+
+    act(() => result.current.handleAlignmentChange(alignment));
+
+    expect(result.current.columnAlignments).toEqual({ 1: alignment, 2: alignment, 3: alignment });
+    expect(result.current.getCurrentAlignment()).toEqual(alignment);
+  });
+});

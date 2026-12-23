@@ -44,7 +44,7 @@ const viewOrder = (canvasElement: HTMLElement) =>
 /** ソート表示（🔼/🔽）を除いた見出しが name のヘッダーセル */
 const headerThOf = (canvasElement: HTMLElement, name: string) => {
   const th = Array.from(canvasElement.querySelectorAll<HTMLElement>("thead th")).find(
-    (el) => (el.textContent ?? "").replace(/ [🔼🔽]/u, "").trim() === name
+    (el) => (el.textContent ?? "").replace(/[↕🔼🔽]/u, "").trim() === name
   );
   if (!th) throw new Error(`header ${name} not found`);
   return th;

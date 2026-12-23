@@ -96,6 +96,10 @@ export const RowIndexCell: FC<RowIndexCellProps> = (props) => {
         ref={combinedRef}
         className={cellClassName}
         onClick={props.onSelect}
+        // Shift+クリックで範囲を広げるとき、文字が選択されないようにする
+        onMouseDown={(e) => {
+          if (e.shiftKey) e.preventDefault();
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           props.onContextMenu?.(e, props.rowIndex);
@@ -104,7 +108,7 @@ export const RowIndexCell: FC<RowIndexCellProps> = (props) => {
         tabIndex={-1}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
-            props.onSelect();
+            props.onSelect(e);
           }
         }}
       >

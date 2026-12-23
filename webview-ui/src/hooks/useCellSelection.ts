@@ -1,48 +1,46 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { identityRowIndexMapper } from "@/components/editable-table/rowIndexMapper";
+import { isInRange, type CellRange } from "@/utilities/cellRange";
+import {
+  followSelection,
+  type GridSelection,
+  type SelectionCorner,
+} from "@/utilities/followSelection";
+import { rangeArea, rangeBetween, type CellPosition } from "@/utilities/gridSelection";
 import { escapeTsvCell, parseTsv } from "@/utilities/tsv";
 
 /** 書き換えるセル。rowIdx はデータ位置 */
 type CellUpdate = { rowIdx: number; colIdx: number; value: string };
 
-/** セルの位置を並べた矩形範囲のキー */
-const toRectKeys = (top: number, left: number, height: number, width: number) => {
-  const keys = new Set<string>();
-  for (let row = top; row < top + height; row++) {
-    for (let col = left; col < left + width; col++) {
-      keys.add(`${row}-${col}`);
-    }
-  }
-  return keys;
-};
+type NewSelection = GridSelection["request"];
 
-/** 選択中のセルのキー("行-列")を位置にする */
-const parseCellKey = (cellKey: string) => {
-  const [row, col] = cellKey.split("-");
-  return { row: parseInt(row), col: parseInt(col) };
-};
+/** 行・列の挿入/削除の後の表で選択する範囲 */
+export interface NextViewSelection {
+  range: CellRange;
+  activeCol: number;
+  coversAllRows?: boolean;
+  coversAllColumns?: boolean;
+  /** 範囲の行がどれか分かる場合の行ID（並び替えで離れた位置に移っても追える） */
+  rowIds?: readonly string[];
+}
 
-/**
- * 選択中のセルを囲む矩形（表示位置）。
- * Math.min(...配列) の展開は大きな選択で引数の数の上限を超えるため、ループで求める
- */
-const getSelectionBounds = (selectedCells: ReadonlySet<string>) => {
-  const bounds = { minRow: Infinity, maxRow: -Infinity, minCol: Infinity, maxCol: -Infinity };
-  selectedCells.forEach((cellKey) => {
-    const { row, col } = parseCellKey(cellKey);
-    bounds.minRow = Math.min(bounds.minRow, row);
-    bounds.maxRow = Math.max(bounds.maxRow, row);
-    bounds.minCol = Math.min(bounds.minCol, col);
-    bounds.maxCol = Math.max(bounds.maxCol, col);
-  });
-  return bounds;
+const singleSelection = (cell: CellPosition, request: NewSelection): GridSelection => ({
+  anchor: cell,
+  focus: cell,
+  active: cell,
+  request,
+});
+
+const rangeSelection = (range: CellRange, request: NewSelection): GridSelection => {
+  const anchor = { row: range.startRow, col: range.startCol };
+  return { anchor, focus: { row: range.endRow, col: range.endCol }, active: anchor, request };
 };
 
 /**
  * セル選択機能のカスタムフック
- * 複数セルの選択、一括編集、コピー&ペースト機能を提供
+ * 矩形の範囲選択、一括編集、コピー&ペースト機能を提供
  *
- * 選択状態(selectedCells のキー)の行は「表示位置」(ソート・フィルター後の並び)で保持する。
+ * 選択範囲の行は「表示位置」(ソート・フィルター後の並び)で保持する。
  * `data` や `updateCellsCallback` が扱う行は「データ位置」なので、
  * `viewToDataIndex` で表示位置からデータ位置へ変換して読み書きする。
  *
@@ -58,39 +56,228 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   updateCellsCallback?: (cells: CellUpdate[], options?: { expand?: boolean }) => void,
   viewToDataIndex: (viewIndex: number) => number | undefined = identityRowIndexMapper.toDataIndex
 ) => {
-  const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
+  const [selection, setSelection] = useState<GridSelection | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
-  const [selectionStart, setSelectionStart] = useState<{ row: number; col: number } | null>(null);
+  // 表示中の行ID（並びの変化を検出して選択を追従させる）
+  const [view, setView] = useState<{ rowIds: readonly string[]; columnCount: number }>({
+    rowIds: [],
+    columnCount: 0,
+  });
+  const viewRowIdsRef = useRef<readonly string[]>([]);
 
-  // セルキーを生成するヘルパー関数
-  const getCellKey = (row: number, col: number) => `${row}-${col}`;
+  const selectionRange = useMemo(
+    () => (selection === null ? null : rangeBetween(selection.anchor, selection.focus)),
+    [selection]
+  );
+  const selectedCount = selectionRange === null ? 0 : rangeArea(selectionRange);
+  const isCellSelected = useCallback(
+    (row: number, col: number) => selectionRange !== null && isInRange(selectionRange, row, col),
+    [selectionRange]
+  );
+
+  // 選択を変更し、指している行の実体(行ID)を現在の並びから記録する
+  const updateSelection = useCallback(
+    (update: (old: GridSelection | null) => GridSelection | null) => {
+      const rowIds = viewRowIdsRef.current;
+      const stamp = (corner: SelectionCorner) =>
+        corner.rowId === undefined ? { ...corner, rowId: rowIds[corner.row] } : corner;
+      setSelection((old) => {
+        const next = update(old);
+        if (next === null || next === old) return next;
+        return {
+          ...next,
+          anchor: stamp(next.anchor),
+          focus: stamp(next.focus),
+          active: stamp(next.active),
+        };
+      });
+    },
+    []
+  );
+
+  /**
+   * 表示している行と列数を反映する（描画中に呼ぶ）。
+   * 並び替え・フィルター・編集で行が移動した場合は、選択を同じ行へ追従させる
+   */
+  const followView = (
+    rowIds: readonly string[],
+    columnCount: number,
+    isRowInData: (rowId: string) => boolean
+  ) => {
+    viewRowIdsRef.current = rowIds;
+    const isSameView =
+      columnCount === view.columnCount &&
+      (rowIds === view.rowIds ||
+        (rowIds.length === view.rowIds.length &&
+          rowIds.every((rowId, index) => rowId === view.rowIds[index])));
+    if (isSameView) return;
+    setView({ rowIds, columnCount });
+    setSelection(
+      (old) =>
+        old &&
+        followSelection(old, { prevRowIds: view.rowIds, rowIds, columnCount, isRowInData })
+    );
+  };
+
+  // 選択を変えずに、アクティブセルへフォーカスを戻す
+  const refocusActive = useCallback(
+    () => updateSelection((old) => old && { ...old, request: { focus: true } }),
+    [updateSelection]
+  );
+
+  // 直近の選択の操作でのアクティブセル。検索の開始位置に使う。
+  // 並び替えなどで位置が変わっただけの場合は、操作とみなさないため値を変えない
+  const request = selection?.request;
+  const [operated, setOperated] = useState<{
+    request: GridSelection["request"] | undefined;
+    position: CellPosition | null;
+  }>({ request: undefined, position: null });
+  if (operated.request !== request) {
+    setOperated({
+      request,
+      position: selection && { row: selection.active.row, col: selection.active.col },
+    });
+  }
+
+  // 行・列の挿入/削除の後の表の位置で選択する（現在の表の行IDは記録しない）
+  const selectInNextView = useCallback(
+    ({ range, activeCol, rowIds, ...kind }: NextViewSelection) => {
+      const anchor = { row: range.startRow, col: range.startCol, rowId: rowIds?.[0] };
+      setSelection({
+        ...kind,
+        anchor,
+        focus: { row: range.endRow, col: range.endCol, rowId: rowIds?.at(-1) },
+        active: { ...anchor, col: activeCol },
+        request: { focus: true, reveals: "active" },
+      });
+    },
+    []
+  );
+
+  // 矩形を選択する（始点は左上）
+  const selectRange = useCallback(
+    (range: CellRange) => updateSelection(() => rangeSelection(range, { focus: true })),
+    [updateSelection]
+  );
+
+  // 1セルを選択して、そこへフォーカスを移す
+  const select = useCallback(
+    (cell: CellPosition) =>
+      updateSelection(() => singleSelection(cell, { focus: true, reveals: "focus" })),
+    [updateSelection]
+  );
+
+  // 始点を保ったまま終点を動かす（選択が無ければ1セル）
+  const extendTo = useCallback(
+    (cell: CellPosition) =>
+      updateSelection((old) => {
+        const anchor = old?.anchor ?? cell;
+        return {
+          anchor,
+          focus: cell,
+          active: anchor,
+          // 列(行)全体の選択は、横(縦)にだけ広げる間は全体の選択のままにする
+          coversAllRows: old?.coversAllRows && cell.row === old.focus.row,
+          coversAllColumns: old?.coversAllColumns && cell.col === old.focus.col,
+          request: { focus: true, reveals: "focus" },
+        };
+      }),
+    [updateSelection]
+  );
+
+  // 行全体を選択する。extend なら始点の行からその行まで。アクティブセルは始点の行の先頭
+  const selectRows = useCallback(
+    (row: number, columnCount: number, extend: boolean) =>
+      updateSelection((old) => {
+        const anchor = { row: extend && old ? old.anchor.row : row, col: 0 };
+        return {
+          anchor,
+          focus: { row, col: columnCount - 1 },
+          active: anchor,
+          coversAllColumns: true,
+          request: { focus: true },
+        };
+      }),
+    [updateSelection]
+  );
+
+  // 列全体を選択する。フォーカスは列見出しに残す（F2などで列名を編集できるようにする）
+  const selectColumns = useCallback(
+    (col: number, rowCount: number, extend: boolean) =>
+      updateSelection((old) => {
+        const anchor = { row: 0, col: extend && old ? old.anchor.col : col };
+        return {
+          anchor,
+          focus: { row: Math.max(rowCount - 1, 0), col },
+          active: anchor,
+          coversAllRows: true,
+          request: { focus: false },
+        };
+      }),
+    [updateSelection]
+  );
+
+  // 範囲を変えずにアクティブセルを動かす（範囲内の巡回）
+  const moveActive = useCallback(
+    (cell: CellPosition) =>
+      updateSelection(
+        (old) => old && { ...old, active: cell, request: { focus: true, reveals: "active" } }
+      ),
+    [updateSelection]
+  );
+
+  // アクティブセルを保ったまま表全体を選択する（スクロールはしない）
+  const selectAll = useCallback(
+    (rowCount: number, columnCount: number) =>
+      updateSelection((old) => ({
+        anchor: { row: 0, col: 0 },
+        focus: { row: rowCount - 1, col: columnCount - 1 },
+        active: old?.active ?? { row: 0, col: 0 },
+        coversAllRows: true,
+        coversAllColumns: true,
+        request: { focus: true },
+      })),
+    [updateSelection]
+  );
+
+  // アクティブセル1つの選択に戻す
+  const collapseToActive = useCallback(
+    () =>
+      updateSelection(
+        (old) => old && singleSelection(old.active, { focus: true, reveals: "active" })
+      ),
+    [updateSelection]
+  );
+
+  // セルがDOMのフォーカスを受け取ったとき。アクティブセル以外ならそのセルを選択し直す
+  const activateCell = useCallback(
+    (row: number, col: number) =>
+      updateSelection((old) =>
+        old?.active.row === row && old.active.col === col
+          ? old
+          : singleSelection({ row, col }, { focus: false })
+      ),
+    [updateSelection]
+  );
 
   // マウスダウン時のハンドラー（選択開始）
-  const handleCellMouseDown = useCallback((row: number, col: number) => {
-    setIsSelecting(true);
-    setSelectionStart({ row, col });
-    setSelectedCells(new Set([getCellKey(row, col)]));
-  }, []);
+  const handleCellMouseDown = useCallback(
+    (row: number, col: number) => {
+      setIsSelecting(true);
+      updateSelection(() => singleSelection({ row, col }, { focus: true, reveals: "focus" }));
+    },
+    [updateSelection]
+  );
 
   // マウスエンター時のハンドラー（範囲選択）
   const handleCellMouseEnter = useCallback(
     (row: number, col: number) => {
-      if (!isSelecting || !selectionStart) return;
-
-      const minRow = Math.min(selectionStart.row, row);
-      const maxRow = Math.max(selectionStart.row, row);
-      const minCol = Math.min(selectionStart.col, col);
-      const maxCol = Math.max(selectionStart.col, col);
-
-      const newSelection = new Set<string>();
-      for (let r = minRow; r <= maxRow; r++) {
-        for (let c = minCol; c <= maxCol; c++) {
-          newSelection.add(getCellKey(r, c));
-        }
-      }
-      setSelectedCells(newSelection);
+      if (!isSelecting) return;
+      updateSelection(
+        (old) => old && { ...old, focus: { row, col }, request: { focus: false } }
+      );
     },
-    [isSelecting, selectionStart]
+    [isSelecting, updateSelection]
   );
 
   // マウスアップ時のハンドラー（選択終了）
@@ -98,32 +285,10 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     setIsSelecting(false);
   }, []);
 
-  // Shiftクリック時のハンドラー（範囲選択）
+  // Shiftクリック時のハンドラー（始点を保ったまま範囲を広げる）
   const handleShiftClick = useCallback(
-    (row: number, col: number) => {
-      if (!selectionStart) {
-        // 選択開始位置がない場合は通常のクリックと同じ
-        setSelectionStart({ row, col });
-        setSelectedCells(new Set([getCellKey(row, col)]));
-        return;
-      }
-
-      // 選択開始位置から現在のセルまでの範囲を選択
-      // 注: selectionStartは更新しない（範囲選択の基準点を保持）
-      const minRow = Math.min(selectionStart.row, row);
-      const maxRow = Math.max(selectionStart.row, row);
-      const minCol = Math.min(selectionStart.col, col);
-      const maxCol = Math.max(selectionStart.col, col);
-
-      const newSelection = new Set<string>();
-      for (let r = minRow; r <= maxRow; r++) {
-        for (let c = minCol; c <= maxCol; c++) {
-          newSelection.add(getCellKey(r, c));
-        }
-      }
-      setSelectedCells(newSelection);
-    },
-    [selectionStart]
+    (row: number, col: number) => extendTo({ row, col }),
+    [extendTo]
   );
 
   // ドキュメント全体でのマウスアップイベントを監視
@@ -159,40 +324,45 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
 
   // 選択中の全セルを同じ値にする書き込み内容
   const toSelectionUpdates = useCallback(
-    (value: string): CellUpdate[] =>
-      Array.from(selectedCells).flatMap((cellKey) => {
-        const { row, col } = parseCellKey(cellKey);
+    (value: string): CellUpdate[] => {
+      const updates: CellUpdate[] = [];
+      if (selectionRange === null) return updates;
+      for (let row = selectionRange.startRow; row <= selectionRange.endRow; row++) {
         const dataRow = viewToDataIndex(row);
-        return dataRow === undefined ? [] : [{ rowIdx: dataRow, colIdx: col, value }];
-      }),
-    [selectedCells, viewToDataIndex]
+        if (dataRow === undefined) continue;
+        for (let col = selectionRange.startCol; col <= selectionRange.endCol; col++) {
+          updates.push({ rowIdx: dataRow, colIdx: col, value });
+        }
+      }
+      return updates;
+    },
+    [selectionRange, viewToDataIndex]
   );
 
-  // 選択中のセルに一括で値を設定し、選択を解除する
+  // 選択中のセルに一括で値を設定する（選択は残す）
   const handleBulkEdit = useCallback(
     (value: string) => {
-      if (selectedCells.size === 0) {
+      if (selectionRange === null) {
         return;
       }
       writeCells(toSelectionUpdates(value));
-      setSelectedCells(new Set());
     },
-    [selectedCells, toSelectionUpdates, writeCells]
+    [selectionRange, toSelectionUpdates, writeCells]
   );
 
   // 選択中のセルをクリップボードへ書き込む。書き込めた場合は true
   const copySelection = useCallback(async (): Promise<boolean> => {
-    if (selectedCells.size === 0) {
+    if (selectionRange === null) {
       return false;
     }
 
     // TSV形式でデータを作成（Excelと互換性あり）
-    const { minRow, maxRow, minCol, maxCol } = getSelectionBounds(selectedCells);
+    const { startRow, endRow, startCol, endCol } = selectionRange;
 
     const rows: string[] = [];
-    for (let row = minRow; row <= maxRow; row++) {
+    for (let row = startRow; row <= endRow; row++) {
       const cols: string[] = [];
-      for (let col = minCol; col <= maxCol; col++) {
+      for (let col = startCol; col <= endCol; col++) {
         const columnId = `col${col}`;
         const dataRow = viewToDataIndex(row);
         const value = (dataRow === undefined ? "" : (data[dataRow]?.[columnId] as string)) ?? "";
@@ -212,7 +382,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       console.error("クリップボードへのコピーに失敗しました:", err);
       return false;
     }
-  }, [selectedCells, data, viewToDataIndex]);
+  }, [selectionRange, data, viewToDataIndex]);
 
   // 選択中のセルをコピー
   const handleCopy = useCallback(async () => {
@@ -221,11 +391,11 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
 
   // 選択中の全セルを1回の書き込みで空にする（選択は残す）
   const clearSelectedValues = useCallback(() => {
-    if (selectedCells.size === 0) {
+    if (selectionRange === null) {
       return;
     }
     writeCells(toSelectionUpdates(""));
-  }, [selectedCells, toSelectionUpdates, writeCells]);
+  }, [selectionRange, toSelectionUpdates, writeCells]);
 
   // 切り取り。コピーできた場合だけ空にする
   const handleCut = useCallback(async () => {
@@ -236,7 +406,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
 
   // クリップボードからペースト
   const handlePaste = useCallback(async () => {
-    if (selectedCells.size === 0) {
+    if (selectionRange === null) {
       return;
     }
 
@@ -246,7 +416,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
         return;
       }
 
-      const { minRow, maxRow, minCol, maxCol } = getSelectionBounds(selectedCells);
+      const { startRow: minRow, endRow: maxRow, startCol: minCol, endCol: maxCol } = selectionRange;
       const clipHeight = rows.length;
       const clipWidth = rows.reduce((max, row) => Math.max(max, row.length), 0);
       const selectionHeight = maxRow - minRow + 1;
@@ -276,31 +446,41 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       writeCells(cellUpdates, { expand: true });
 
       // 貼り付けた範囲を選択する
-      setSelectionStart({ row: minRow, col: minCol });
-      setSelectedCells(toRectKeys(minRow, minCol, height, width));
+      selectRange({
+        startRow: minRow,
+        endRow: minRow + height - 1,
+        startCol: minCol,
+        endCol: minCol + width - 1,
+      });
     } catch (err) {
       console.error("クリップボードからの読み取りに失敗しました:", err);
     }
-  }, [selectedCells, data, writeCells, viewToDataIndex]);
-
-  // 表の行数・列数が減って範囲外になったセルを、選択から外す
-  const pruneSelection = useCallback((rowCount: number, columnCount: number) => {
-    setSelectedCells((old) => {
-      const kept = Array.from(old).filter((cellKey) => {
-        const { row, col } = parseCellKey(cellKey);
-        return row < rowCount && col < columnCount;
-      });
-      return kept.length === old.size ? old : new Set(kept);
-    });
-  }, []);
+  }, [selectionRange, data, writeCells, viewToDataIndex, selectRange]);
 
   // 選択をクリア
   const clearSelection = useCallback(() => {
-    setSelectedCells(new Set());
+    setSelection(null);
   }, []);
 
   return {
-    selectedCells,
+    isDragging: isSelecting,
+    followView,
+    refocusActive,
+    operatedPosition: operated.position,
+    selection,
+    select,
+    extendTo,
+    moveActive,
+    selectAll,
+    selectRows,
+    selectColumns,
+    selectInNextView,
+    collapseToActive,
+    activateCell,
+    selectionRange,
+    selectedCount,
+    isCellSelected,
+    selectRange,
     handleCellMouseDown,
     handleCellMouseEnter,
     handleCellMouseUp,
@@ -311,6 +491,5 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     clearSelectedValues,
     handlePaste,
     clearSelection,
-    pruneSelection,
   };
 };

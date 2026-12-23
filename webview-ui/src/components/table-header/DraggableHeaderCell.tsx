@@ -1,4 +1,4 @@
-import { FC, useState, useRef, useCallback, useEffect } from "react";
+import { FC, useState, useCallback } from "react";
 import { useDrag, useDrop } from "react-dnd";
 import { DraggableHeaderCellProps } from "../editable-table/types";
 import styles from "./DraggableHeaderCell.module.scss";
@@ -6,8 +6,8 @@ import styles from "./DraggableHeaderCell.module.scss";
 /**
  * ドラッグ可能なヘッダーセルコンポーネント
  * - 列の並び替え（ドラッグ&ドロップ）
- * - ソート機能（ダブルクリック判定付き）
- * - 列選択
+ * - 列選択（クリック。Shift+クリックで広げる）
+ * - 選択している列の Enter / Space でのソート
  * - フォーカス管理
  */
 export const DraggableHeaderCell: FC<DraggableHeaderCellProps> = ({
@@ -21,8 +21,6 @@ export const DraggableHeaderCell: FC<DraggableHeaderCellProps> = ({
   isSelected,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
-  const sortTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const WAIT_DOUBLE_CLICK_TH_MS = 500;
 
   const [{ isDragging }, drag] = useDrag({
     type: "COL_DRAG",
@@ -51,69 +49,25 @@ export const DraggableHeaderCell: FC<DraggableHeaderCellProps> = ({
     [drag, drop]
   );
 
-  // クリーンアップ
-  useEffect(() => {
-    return () => {
-      if (sortTimeoutRef.current) {
-        clearTimeout(sortTimeoutRef.current);
-      }
-    };
-  }, []);
-
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
-      // フォーカスされていない場合は何もしない（フォーカスのみ）
-      if (!isFocused) {
-        return;
-      }
-
-      // タイマーが既にセットされている場合は何もしない
-      if (sortTimeoutRef.current !== null) {
-        return;
-      }
-
-      // 未選択のセルをクリックした場合は、選択状態にする（ソートは行わない）
-      if (!isSelected) {
-        if (onColumnSelect) {
-          onColumnSelect(columnIndex);
-        }
-        return;
-      }
-
-      // 既に選択されているセルをクリック → ダブルクリック判定待ちタイマーをセット
-      if (onSort) {
-        sortTimeoutRef.current = setTimeout(() => {
-          sortTimeoutRef.current = null;
-          onSort(e);
-        }, WAIT_DOUBLE_CLICK_TH_MS);
-      }
+      onColumnSelect?.(columnIndex, e.shiftKey);
     },
-    [isFocused, isSelected, onSort, onColumnSelect, columnIndex]
-  );
-
-  const handleDoubleClick = useCallback(
-    (_e: React.MouseEvent) => {
-      // ダブルクリック時はタイマーをクリアしてソートを防止
-      if (sortTimeoutRef.current) {
-        clearTimeout(sortTimeoutRef.current);
-        sortTimeoutRef.current = null;
-      }
-
-      if (onDoubleClick) {
-        onDoubleClick();
-      }
-    },
-    [onDoubleClick]
+    [onColumnSelect, columnIndex]
   );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if ((e.key === "Enter" || e.key === " ") && isFocused && isSelected && onSort) {
-        e.preventDefault();
+      if ((e.key !== "Enter" && e.key !== " ") || !isFocused) return;
+      e.preventDefault();
+      // 選択している列はソートを切り替え、そうでなければ列を選択する
+      if (isSelected && onSort) {
         onSort(e);
+      } else {
+        onColumnSelect?.(columnIndex, false);
       }
     },
-    [isFocused, isSelected, onSort]
+    [isFocused, isSelected, onSort, onColumnSelect, columnIndex]
   );
 
   const handleFocus = useCallback(() => {
@@ -142,7 +96,7 @@ export const DraggableHeaderCell: FC<DraggableHeaderCellProps> = ({
       role="button"
       tabIndex={0}
       onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
+      onDoubleClick={onDoubleClick}
       onKeyDown={handleKeyDown}
       onFocus={handleFocus}
       onBlur={handleBlur}
