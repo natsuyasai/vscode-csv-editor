@@ -1,8 +1,9 @@
 import { dragScrollStep } from "./dragScroll";
 
-/** 表示領域は (100, 100) から幅400・高さ300、固定ヘッダーは40px */
+/** 表示領域は (100, 100) から幅400・高さ300、固定ヘッダーは40px、固定した行番号列は50px */
 const view = { left: 100, top: 100, right: 500, bottom: 400 };
-const step = (x: number, y: number) => dragScrollStep({ x, y }, view, 40);
+const step = (x: number, y: number) =>
+  dragScrollStep({ x, y }, view, { height: 40, indexWidth: 50 });
 
 describe("dragScrollStep（ドラッグ中の自動スクロールの向きと行数）", () => {
   test("表の中では動かない", () => {
@@ -21,8 +22,10 @@ describe("dragScrollStep（ドラッグ中の自動スクロールの向きと�
     expect(step(300, -10_000).rows).toBe(-10);
   });
 
-  test("左右の端の近くと外では1列ずつ動く", () => {
+  test("固定した行番号列の上と右端の近く・外では1列ずつ動く", () => {
     expect(step(105, 200)).toEqual({ rows: 0, cols: -1 });
+    expect(step(145, 200)).toEqual({ rows: 0, cols: -1 });
+    expect(step(155, 200)).toEqual({ rows: 0, cols: 0 });
     expect(step(900, 200)).toEqual({ rows: 0, cols: 1 });
   });
 });
