@@ -57,7 +57,8 @@ const cell = (row: number, col: number) =>
 const columnWidth = (col: number) => cell(1, col).closest("td")!.style.width;
 const doubleClickEdge = (col: number) => {
   const th = document.querySelector(`thead th[data-col-index="${col - 1}"]`)!;
-  fireEvent.doubleClick(th.querySelector('[aria-label="列の幅を調整"]')!);
+  // ダブルクリックの2回目のクリック
+  fireEvent.click(th.querySelector('[aria-label="列の幅を調整"]')!, { detail: 2 });
 };
 const selectedCount = () => Number(screen.getByTestId("selected-count").textContent);
 /** 実際の画面と同じく、自動スクロールの間隔(50ms)ごとに再描画しながら時間を進める */

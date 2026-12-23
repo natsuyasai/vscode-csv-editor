@@ -202,11 +202,18 @@ export const HeaderCell: FC<HeaderCellProps> = ({
     [columnIndex, onColumnResizeStart, onColumnResize, onColumnResizeEnd]
   );
 
-  // リサイズハンドラーのクリックイベントを停止して、セル選択を妨げないようにする
-  const handleResizeClick = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  }, []);
+  // リサイズハンドラーのクリックイベントを停止して、セル選択を妨げないようにする。
+  // ダブルクリックは内容に合わせた幅にする
+  const handleResizeClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.detail === 2 && columnIndex !== null) {
+        onColumnAutoFit?.(columnIndex);
+      }
+    },
+    [columnIndex, onColumnAutoFit]
+  );
 
   return (
     <th
@@ -288,7 +295,6 @@ export const HeaderCell: FC<HeaderCellProps> = ({
               className={`${styles.headerResizeHandle} ${isResizeHover ? styles.headerResizeHandleHover : ""}`}
               onMouseDown={handleResizeMouseDown}
               onClick={handleResizeClick}
-              onDoubleClick={() => onColumnAutoFit?.(columnIndex)}
               onMouseEnter={() => setIsResizeHover(true)}
               onMouseLeave={() => setIsResizeHover(false)}
               aria-label="列の幅を調整"
