@@ -124,12 +124,15 @@ export const KeepFocusAcrossScroll: Story = {
     await openSearch("needle");
     await waitFor(() => expect(currentMatch()).toHaveTextContent("needle-3"));
 
-    // 離れた一致へ移ると、フォーカスしていた1行目は描画されなくなる
+    // 離れた一致へ移ると、2行目は描画されなくなる。
+    // アクティブセル(1行目)の行は、キー操作のフォーカスを保つため描画し続ける
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(currentMatch()).toHaveTextContent("needle-200"));
-    await waitFor(() => expect(() => cellByText(canvasElement, "r1")).toThrow());
+    await waitFor(() => expect(() => cellByText(canvasElement, "r2")).toThrow());
+    await expect(cellByText(canvasElement, "r1")).toBeInTheDocument();
+    await expect(document.activeElement).toBe(textfield("検索語"));
 
-    // 戻って1行目が描画し直されても、フォーカスは検索欄に残る
+    // 戻って描画し直されても、フォーカスは検索欄に残る
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(cellByText(canvasElement, "r1")).toBeInTheDocument());
     await waitFor(() => expect(currentMatch()).toHaveTextContent("needle-3"));
