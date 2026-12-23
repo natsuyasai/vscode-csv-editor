@@ -262,6 +262,24 @@ export const SearchBackwardAfterChange: Story = {
   },
 };
 
+export const StatusBarBelowTable: Story = {
+  name: "表の下の行数・列数と選択セル数",
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitForFirstRows(canvasElement);
+    const bar = canvas.getByRole("group", { name: "ステータスバー" });
+    await expect(bar).toHaveTextContent(`${String(MILLION)} 行 × 3 列`);
+
+    await userEvent.click(canvas.getByRole("rowheader", { name: "2" }));
+    await waitFor(() => expect(bar).toHaveTextContent("選択: 3 セル"));
+    // 表の下にあり、画面に収まっている
+    const table = scroller(canvasElement).getBoundingClientRect();
+    const box = bar.getBoundingClientRect();
+    await expect(box.top).toBeGreaterThanOrEqual(table.bottom - 1);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+  },
+};
+
 export const SearchNotFound: Story = {
   name: "検索で見つからない",
   play: async ({ canvasElement }) => {

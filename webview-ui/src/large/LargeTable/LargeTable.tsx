@@ -20,7 +20,7 @@ import {
 } from "./cellNavigation";
 import { autoColumnWidth, measureTextWidth } from "./columnWidth";
 import { LargeCellEditor } from "./LargeCellEditor";
-import { isInRange } from "./largeSelection";
+import { clampRange, isInRange, rangeCellCount } from "./largeSelection";
 import styles from "./LargeTable.module.scss";
 import { computeScrollScale, rowDomTop, toDomOffset, toVirtualOffset } from "./scrollScaling";
 import { useDragAutoScroll } from "./useDragAutoScroll";
@@ -80,6 +80,8 @@ export interface LargeTableProps {
   clipboard?: LargeTableClipboard;
   /** 利用者に知らせるメッセージ（コピー・貼り付けの上限を超えたときなど）。null は前のメッセージを消す */
   onNotice?: (message: string | null) => void;
+  /** 選択しているデータのセル数が変わったとき（選択が無い・ヘッダーなら 0） */
+  onSelectedCellCountChange?: (count: number) => void;
 }
 
 /** セルの DOM を探すためのキー（ヘッダーは行 -1） */
@@ -120,6 +122,7 @@ export function LargeTable({
   onSelectionChange,
   clipboard,
   onNotice,
+  onSelectedCellCountChange,
 }: LargeTableProps) {
   useRowSource(source);
   const rowCount = source.rowCount;
@@ -317,6 +320,14 @@ export function LargeTable({
   useEffect(() => {
     onSelectionChangeRef.current?.(focusedCell);
   }, [focusedCell]);
+
+  const selectedRange = clampRange(selection, { rowCount, colCount: header.length });
+  const selectedCellCount = selectedRange ? rangeCellCount(selectedRange) : 0;
+  const onSelectedCellCountChangeRef = useRef(onSelectedCellCountChange);
+  onSelectedCellCountChangeRef.current = onSelectedCellCountChange;
+  useEffect(() => {
+    onSelectedCellCountChangeRef.current?.(selectedCellCount);
+  }, [selectedCellCount]);
 
   // 検索で一致したセルを選択し、その行が表示領域の先頭になる位置へスクロールする。
   // フォーカスは検索欄に残す（select の第2引数 false）。ジャンプは DOM の位置へ変換して設定する

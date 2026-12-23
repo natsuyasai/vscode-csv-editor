@@ -451,6 +451,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     });
   });
 
+  const statusBar = () => screen.getByRole("group", { name: "ステータスバー" });
   const changeQueryAndPress = (query: string, shiftKey: boolean) => {
     fireEvent.change(searchbox(), { target: { value: query } });
     act(() => {
@@ -486,6 +487,55 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       });
     }
   );
+
+  Scenario(
+    "表の下に行数と列数を表示し、絞り込み中は表示している行数を出す",
+    ({ Given, When, Then, And }) => {
+      Given("100万行の大容量ファイルを開いている", () => open());
+      Then("表の下に全体の行数と列数が表示される", () => {
+        expect(statusBar()).toHaveTextContent("1000000 行 × 2 列");
+        expect(statusBar()).not.toHaveTextContent("表示");
+      });
+      When("フィルタ行を表示する", () => click(filterRowToggle()));
+      And("列「name」のフィルタに「abc」を入力して絞り込みが完了する", () => {
+        vi.useFakeTimers();
+        typeFilter("name", "abc");
+        act(() => {
+          vi.advanceTimersByTime(FILTER_DEBOUNCE_MS);
+        });
+        vi.useRealTimers();
+        ext.complete("filter", ext.last("large/filter").jobId, 120);
+      });
+      Then("表の下に表示している行数と列数が表示される", () => {
+        expect(statusBar()).toHaveTextContent("表示 120 行 × 2 列");
+      });
+    }
+  );
+
+  Scenario("表の下に選択しているセルの数を表示する", ({ Given, When, Then }) => {
+    Given("100万行の大容量ファイルを開いている", () => open());
+    When("2行目の「name」列のセルをクリックする", () => clickCell(cellOf(2, "name")));
+    Then("表の下に選択しているセルの数は表示されない", () => {
+      expect(statusBar()).not.toHaveTextContent("選択");
+    });
+    When("4行目の「name」列のセルを Shift を押しながらクリックする", () => {
+      act(() => {
+        fireEvent.mouseDown(cellOf(4, "name"), { shiftKey: true });
+        fireEvent.mouseUp(cellOf(4, "name"));
+      });
+    });
+    Then("表の下に3セルを選択していると表示される", () => {
+      expect(statusBar()).toHaveTextContent("選択: 3 セル");
+    });
+    When("全体を選択する", () => {
+      act(() => {
+        fireEvent.keyDown(cellOf(4, "name"), { key: "a", ctrlKey: true });
+      });
+    });
+    Then("表の下に200万セルを選択していると表示される", () => {
+      expect(statusBar()).toHaveTextContent("選択: 2,000,000 セル");
+    });
+  });
 
   Scenario(
     "行インデックスを作成している間は検索・ソート・フィルタを使えない",

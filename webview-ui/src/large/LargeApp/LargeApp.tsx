@@ -7,10 +7,12 @@ import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import { vscode } from "../../utilities/vscode";
 import { LargeModeBanner } from "../LargeModeBanner/LargeModeBanner";
 import { LargeQueryActions, LargeSnapshotNotice } from "../LargeQueryControls";
+import { LargeStatusBar } from "../LargeStatusBar";
 import type { CellPosition } from "../LargeTable/cellNavigation";
 import { LargeTable } from "../LargeTable/LargeTable";
 import { createHandleAllocator, createVscodeHandleStorage } from "../rowSource/handleAllocator";
 import { RemoteRowSource } from "../rowSource/RemoteRowSource";
+import { useRowSource } from "../rowSource/useRowSource";
 import styles from "./LargeApp.module.scss";
 import type { LargeMessageHub } from "./largeMessageHub";
 import {
@@ -45,6 +47,7 @@ const toIndexingRatio = (ratio: number): number | null => (ratio >= 1 ? null : r
  * - 検索・ソート・フィルタは拡張機能側で走査し、webview は LargeQueryController でジョブ（jobId・進捗・
  *   キャンセル・古い結果の無視）を管理する。ソート・フィルタの結果は適用した時点のスナップショットで、
  *   編集しても並べ直されない（注記と再適用ボタンを出す）。インデックス作成中は使えない
+ * - 表の下に行数・列数と選択しているセル数を出す（LargeStatusBar）
  * - 範囲のコピー・貼り付け（Ctrl+C / Ctrl+V）は表が処理する。上限（10万セル）を超えた・失敗したときの
  *   メッセージは表の上に出す
  * - キーボードショートカットは検索の Ctrl+F だけを登録する。特に Ctrl+Z / Ctrl+Y は処理も preventDefault /
@@ -91,6 +94,9 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
     return created;
   });
   const [allocateHandle] = useState(() => () => allocator.next());
+  // 行数・列名が変わったら、表の下の行数・列数を描き直す
+  useRowSource(source);
+  const [selectedCellCount, setSelectedCellCount] = useState(0);
   const searchDirectionRef = useSearchDirection();
 
   const handleMessage = useCallback(
@@ -230,9 +236,16 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
           query={tableQuery}
           jump={query.jump}
           onSelectionChange={handleSelectionChange}
+          onSelectedCellCountChange={setSelectedCellCount}
           onNotice={setNotice}
         />
       </main>
+      <LargeStatusBar
+        rowCount={source.rowCount}
+        columnCount={source.header.length}
+        viewApplied={query.snapshotNotice}
+        selectedCellCount={selectedCellCount}
+      />
       {searchOpen &&
         createPortal(
           <Search
