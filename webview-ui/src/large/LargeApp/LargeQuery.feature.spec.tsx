@@ -37,7 +37,7 @@ vi.mock("@/components/header/Search", () => ({
   }: {
     statusText?: string;
     canNavigate?: boolean;
-    onSearch: (text: string) => void;
+    onSearch: (text: string, direction: "forward" | "backward") => void;
     onNext: () => void;
     onPrevious: () => void;
     onClose: () => void;
@@ -48,7 +48,7 @@ vi.mock("@/components/header/Search", () => ({
         aria-label="Search text input"
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            onSearch(e.currentTarget.value);
+            onSearch(e.currentTarget.value, e.shiftKey ? "backward" : "forward");
           }
         }}
       />

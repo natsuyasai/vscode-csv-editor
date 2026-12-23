@@ -72,7 +72,7 @@ export const StatusTextOverride: Story = {
     await userEvent.type(input, "abc");
     // 一致件数が無くても canNavigate なら前へ/次へを押せる（未検索の語は先に検索する）
     await userEvent.click(canvas.getByRole("button", { name: "次の一致" }));
-    await expect(args.onSearch).toHaveBeenLastCalledWith("abc");
+    await expect(args.onSearch).toHaveBeenLastCalledWith("abc", "forward");
     await userEvent.click(canvas.getByRole("button", { name: "次の一致" }));
     await expect(args.onNext).toHaveBeenCalledTimes(1);
     await userEvent.click(canvas.getByRole("button", { name: "前の一致" }));
@@ -88,7 +88,7 @@ export const Incremental: Story = {
     await userEvent.type(input, "abc");
     // 入力が止まってから1回だけ検索する
     await waitFor(() => expect(args.onSearch).toHaveBeenCalledTimes(1));
-    await expect(args.onSearch).toHaveBeenLastCalledWith("abc");
+    await expect(args.onSearch).toHaveBeenLastCalledWith("abc", "forward");
 
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{Enter}");
@@ -112,7 +112,7 @@ export const Incremental: Story = {
       initialSelectionStart: 3,
       initialSelectionEnd: 3,
     });
-    await waitFor(() => expect(args.onSearch).toHaveBeenLastCalledWith(""));
+    await waitFor(() => expect(args.onSearch).toHaveBeenLastCalledWith("", "forward"));
   },
 };
 

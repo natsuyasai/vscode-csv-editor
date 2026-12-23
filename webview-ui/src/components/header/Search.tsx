@@ -15,6 +15,8 @@ export interface SearchReplaceProps {
   defaultOpen?: boolean;
 }
 
+export type SearchDirection = "forward" | "backward";
+
 export interface SearchProps {
   isMatching?: boolean;
   /** 前へ/次へを押せるか。省略時は isMatching と同じ（一致件数を持たない呼び出し側が指定する） */
@@ -23,7 +25,8 @@ export interface SearchProps {
   statusText?: string;
   machedCount: number;
   searchedSelectedItemIdx: number;
-  onSearch: (text: string) => void;
+  /** 検索の開始。direction は、前の一致へ移る操作で始めたとき backward */
+  onSearch: (text: string, direction: SearchDirection) => void;
   onNext: () => void;
   onPrevious: () => void;
   onClose: () => void;
@@ -101,9 +104,9 @@ export const Search: FC<SearchProps> = ({
   onSearchRef.current = onSearch;
   /** 最後に検索した語（まだ検索していなければ空） */
   const submittedRef = useRef("");
-  const submit = useCallback((text: string) => {
+  const submit = useCallback((text: string, direction: SearchDirection = "forward") => {
     submittedRef.current = text;
-    onSearchRef.current(text);
+    onSearchRef.current(text, direction);
   }, []);
 
   useEffect(() => {
@@ -146,7 +149,7 @@ export const Search: FC<SearchProps> = ({
       return;
     }
     if (searchText !== submittedRef.current) {
-      submit(searchText);
+      submit(searchText, "backward");
     } else {
       onPrevious();
     }
