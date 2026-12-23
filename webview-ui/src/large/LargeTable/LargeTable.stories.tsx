@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { LargeTable, type LargeTableClipboard } from "@/large/LargeTable/LargeTable";
 import { MAX_SCROLL_HEIGHT } from "@/large/LargeTable/scrollScaling";
@@ -515,6 +516,175 @@ export const DragAutoScroll: Story = {
     const stopped = element.scrollTop;
     await new Promise((resolve) => setTimeout(resolve, 200));
     await expect(element.scrollTop).toBe(stopped);
+  },
+};
+
+/** VSCode のテーマ変数（Storybook には無いため、固定した列の背景・罫線を確かめる Story で与える） */
+const THEME_VARIABLES = {
+  "--vscode-editor-background": "rgb(255, 255, 255)",
+  "--vscode-list-activeSelectionBackground": "rgb(0, 96, 192)",
+  "--vscode-list-activeSelectionForeground": "rgb(255, 255, 255)",
+  "--vscode-list-inactiveSelectionBackground": "rgba(0, 0, 0, 0.1)",
+  "--vscode-panel-border": "rgb(200, 200, 200)",
+} as React.CSSProperties;
+
+const withThemeVariables = (Story: () => React.ReactNode) => (
+  <div style={{ ...THEME_VARIABLES, height: "100%" }}>
+    <Story />
+  </div>
+);
+
+/** 固定した行番号列より右の表示領域に、横方向に収まっているか */
+const isClearOfIndex = (canvasElement: HTMLElement, cell: HTMLElement) => {
+  const element = scroller(canvasElement);
+  const index = within(canvasElement).getAllByRole("rowheader")[0].getBoundingClientRect();
+  const rect = cell.getBoundingClientRect();
+  const view = element.getBoundingClientRect();
+  return rect.left >= index.right - 1 && rect.right <= view.left + element.clientWidth + 1;
+};
+
+/** 画面の (x, y) にいちばん手前で表示している要素 */
+const frontAt = (rect: DOMRect) =>
+  document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+const filterQuery = {
+  enabled: true,
+  sort: null,
+  onSortToggle: () => {},
+  filterRowVisible: true,
+  filterTexts: [],
+  onFilterChange: () => {},
+};
+
+export const StickyRowIndex: Story = {
+  name: "横にスクロールしても行番号列を左に固定し、縦の罫線を付ける",
+  args: {
+    source: new GeneratedRowSource(MANY_COLUMNS, 1000),
+    theme: "light",
+    query: filterQuery,
+  },
+  decorators: [withThemeVariables],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    await userEvent.click(canvas.getByRole("rowheader", { name: "2" }));
+
+    element.scrollLeft = 500;
+    await waitFor(() => expect(element.scrollLeft).toBe(500));
+
+    const view = element.getBoundingClientRect();
+    const rowHeader = canvas.getByRole("rowheader", { name: "2" });
+    const headerCorner = canvas.getByText("行番号").closest("th") as HTMLElement;
+    const filterCorner = canvasElement.querySelector("thead tr:nth-child(2) td") as HTMLElement;
+    for (const fixed of [headerCorner, filterCorner, rowHeader]) {
+      await expect(Math.abs(fixed.getBoundingClientRect().left - view.left)).toBeLessThanOrEqual(1);
+      // 下を通る列より手前に表示し、背景は透けない
+      await expect(fixed.contains(frontAt(fixed.getBoundingClientRect()))).toBe(true);
+      await expect(getComputedStyle(fixed).backgroundColor).toBe("rgb(255, 255, 255)");
+    }
+    // 選択中の行の見出しの強調は、固定した背景の上に残る
+    await expect(getComputedStyle(rowHeader).backgroundImage).toContain("rgb(0, 96, 192)");
+    const other = canvas.getByRole("rowheader", { name: "3" });
+    await expect(getComputedStyle(other).backgroundImage).toBe("none");
+
+    // 縦の罫線（列名・フィルタ・行番号・データ）
+    for (const cell of [
+      headerCorner,
+      filterCorner,
+      rowHeader,
+      canvas.getByRole("columnheader", { name: "c5" }),
+      cellAt(canvasElement, 2, 4),
+    ]) {
+      await expect(getComputedStyle(cell).borderRightWidth).toBe("1px");
+      await expect(getComputedStyle(cell).borderRightColor).toBe("rgb(200, 200, 200)");
+    }
+  },
+};
+
+export const KeysStayClearOfRowIndex: Story = {
+  name: "左の列へ移るときも固定した行番号列の裏に隠れない",
+  args: { source: new GeneratedRowSource(MANY_COLUMNS, 1000), theme: "light" },
+  decorators: [withThemeVariables],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    await userEvent.click(cellAt(canvasElement, 2, 0));
+    await userEvent.keyboard("{End}");
+    await waitFor(() => expect(cellAt(canvasElement, 2, 19)).toHaveFocus());
+    await expect(isClearOfIndex(canvasElement, cellAt(canvasElement, 2, 19))).toBe(true);
+
+    for (let i = 0; i < 12; i++) {
+      await userEvent.keyboard("{ArrowLeft}");
+      await expect(isClearOfIndex(canvasElement, cellAt(canvasElement, 2, 18 - i))).toBe(true);
+    }
+  },
+};
+
+/** ボタンで検索の一致へのジャンプを要求する表 */
+function JumpHarness() {
+  const [source] = useState(() => new GeneratedRowSource(MANY_COLUMNS, 1000));
+  const [seq, setSeq] = useState(0);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <button type="button" onClick={() => setSeq((n) => n + 1)}>
+        ジャンプ
+      </button>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <LargeTable
+          source={source}
+          theme="light"
+          jump={seq === 0 ? null : { row: 0, col: 3, seq }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export const JumpStaysClearOfRowIndex: Story = {
+  name: "左にある検索の一致へジャンプしても行番号列の裏に隠れない",
+  args: { source: fewRows(), theme: "light" },
+  render: () => <JumpHarness />,
+  decorators: [withThemeVariables],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+    element.scrollLeft = element.scrollWidth;
+    await userEvent.click(canvas.getByRole("button", { name: "ジャンプ" }));
+
+    await waitFor(() =>
+      expect(cellAt(canvasElement, 1, 3)).toHaveAttribute("aria-selected", "true")
+    );
+    await waitFor(() =>
+      expect(isClearOfIndex(canvasElement, cellAt(canvasElement, 1, 3))).toBe(true)
+    );
+  },
+};
+
+export const ColumnWidthsDoNotFollowWindow: Story = {
+  name: "列幅はウィンドウの幅に合わせて変えず、余った右側は空ける",
+  args: { source: fewRows(), theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const element = scroller(canvasElement);
+    const container = element.parentElement as HTMLElement;
+    const widths = () =>
+      [
+        ...canvas.getAllByRole("columnheader").slice(1),
+        ...[0, 1, 2, 3].map((col) => cellAt(canvasElement, 1, col)),
+      ].map((cell) => Math.round(cell.getBoundingClientRect().width));
+    await waitFor(() => expect(canvas.getByRole("rowheader", { name: "1" })).toBeVisible());
+
+    for (const width of [1400, 900, 500, 1400]) {
+      container.style.width = `${String(width)}px`;
+      await waitFor(() => expect(element.clientWidth).toBeLessThanOrEqual(width));
+      await expect(widths()).toEqual(Array.from({ length: 8 }, () => 150));
+    }
+    // 広い表示領域では、最後の列より右は空いている
+    const last = cellAt(canvasElement, 1, 3).getBoundingClientRect();
+    await expect(element.getBoundingClientRect().right - last.right).toBeGreaterThan(600);
+    await expect(element.scrollWidth).toBe(element.clientWidth);
   },
 };
 

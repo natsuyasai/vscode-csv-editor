@@ -21,16 +21,24 @@ export interface DragScrollStep {
 const rowsFor = (distance: number) =>
   Math.min(MAX_ROWS_PER_STEP, 1 + Math.floor(Math.max(0, distance) / DISTANCE_PER_ROW));
 
+/** 表示領域の上と左に固定している部分の大きさ */
+export interface FixedArea {
+  /** 固定ヘッダーの高さ */
+  height: number;
+  /** 固定した行番号列の幅 */
+  indexWidth: number;
+}
+
 /**
  * 範囲をドラッグで選択しているときのマウスの位置から、自動で広げる向きと大きさを決める。
- * 固定ヘッダーより上・下端の近くとその外で行、左右の端の近くとその外で列
+ * 固定ヘッダーより上・下端の近くとその外で行、固定した行番号列より左・右端の近くとその外で列
  */
 export function dragScrollStep(
   pointer: { x: number; y: number },
   view: ViewRect,
-  headerHeight: number
+  { height, indexWidth }: FixedArea
 ): DragScrollStep {
-  const top = view.top + headerHeight;
+  const top = view.top + height;
   const bottom = view.bottom - EDGE;
   let rows = 0;
   if (pointer.y < top) {
@@ -39,7 +47,7 @@ export function dragScrollStep(
     rows = rowsFor(pointer.y - bottom);
   }
   let cols = 0;
-  if (pointer.x < view.left + EDGE) {
+  if (pointer.x < view.left + indexWidth) {
     cols = -1;
   } else if (pointer.x > view.right - EDGE) {
     cols = 1;

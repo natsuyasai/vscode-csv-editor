@@ -154,7 +154,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       Given("3行の大容量ファイルを表示している", threeRows);
       When("「memo」列の右端をダブルクリックする", () => doubleClickHandle("memo"));
       Then("「memo」列の幅がいちばん長い内容の幅に余白を加えた幅になる", () => {
-        const expected = `${String(ROWS[1][2].length * CHARACTER_WIDTH + 17)}px`;
+        const expected = `${String(ROWS[1][2].length * CHARACTER_WIDTH + 18)}px`;
         expect(widthsOf("memo")).toEqual([expected, expected, expected]);
       });
       And("列名の編集欄は表示されない", () => {
@@ -225,6 +225,40 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       Then("表は8列目が見える位置まで横にスクロールする", () => {
         // 8列目の右端（40 + 8 × 150）- 表示幅 400px
         expect(scroll.left).toBe(840);
+      });
+    }
+  );
+
+  Scenario(
+    "左の列へ移っても、固定した行番号列の裏に隠れない位置まで横にスクロールする",
+    ({ Given, When, Then }) => {
+      Given("幅400の表示領域に10列の大容量ファイルを表示している", wide);
+      When("1行目の1列目のセルをクリックして End を押し、左矢印を4回押す", () => {
+        click(cellAt(1, 0));
+        press("End");
+        for (let i = 0; i < 4; i++) {
+          press("ArrowLeft");
+        }
+      });
+      Then("表は6列目の左端が行番号列の右に来る位置までスクロールする", () => {
+        // 6列目の左端は 40 + 5 × 150。固定した行番号列（40px）の右に合わせる
+        expect(scroll.left).toBe(750);
+      });
+    }
+  );
+
+  Scenario(
+    "行番号列の裏に一部が隠れたセルの編集を始めると、見える位置まで横にスクロールする",
+    ({ Given, When, Then }) => {
+      Given("幅400の表示領域に10列の大容量ファイルを表示している", wide);
+      When("横に少しスクロールして1行目の1列目のセルをクリックし、F2 を押す", () => {
+        scroll.left = 100;
+        click(cellAt(1, 0));
+        press("F2");
+      });
+      Then("表は左端までスクロールする", () => {
+        expect(scroll.left).toBe(0);
+        expect(screen.getByRole("textbox", { name: "セルの編集" })).toBeInTheDocument();
       });
     }
   );
