@@ -9,6 +9,8 @@ export interface EditableTableProps {
   theme: "light" | "dark";
   setCSVArray: (csv: Array<Array<string>>) => void;
   onApply: () => void;
+  /** 拡張機能から内容をまだ受け取っていない（空ファイルの案内を出さない） */
+  isLoading?: boolean;
 }
 
 /**

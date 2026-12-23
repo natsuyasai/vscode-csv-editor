@@ -385,7 +385,7 @@ export const SelectRowsAndColumns: Story = {
     await expect(canvas.getByRole("textbox", { name: "列名の編集" })).toHaveValue("name");
     await userEvent.keyboard("{Escape}");
 
-    // 複数の行を選択して右クリックの Delete Row
+    // 複数の行を選択して右クリックの 行を削除
     await userEvent.click(canvas.getByRole("rowheader", { name: "1" }));
     const user = userEvent.setup();
     await user.keyboard("{Shift>}");

@@ -130,6 +130,6 @@ export const AutoFillSeries: Story = {
     ]);
     // ハンドルはフィルした範囲を含む選択の右下へ移る
     await waitFor(() => expect(cellAt(3)).toContainElement(handle()));
-    await waitFor(() => expect(canvasElement.textContent).toContain("コピー (4セル)"));
+    await waitFor(() => expect(canvasElement.textContent).toContain("選択: 4 セル"));
   },
 };

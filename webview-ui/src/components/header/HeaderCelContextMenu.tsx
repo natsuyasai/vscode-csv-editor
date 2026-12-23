@@ -1,4 +1,5 @@
 import { FC, Ref } from "react";
+import { formatShortcut } from "@/utilities/shortcutLabel";
 import { BaseContextMenu, ContextMenuItem } from "../common/BaseContextMenu";
 
 interface HeaderCelContextMenuProps {
@@ -10,27 +11,28 @@ interface HeaderCelContextMenuProps {
   className?: string;
 }
 
-const headerCelMenuData: ContextMenuItem[] = [
+// ショートカット表記は実行環境で変わるため、開くときに作る
+const headerCelMenuData = (): ContextMenuItem[] => [
   {
-    label: "Delete HeaderCel",
-    keybinding: "Ctrl+Shift+D",
+    label: "列を削除",
+    keybinding: formatShortcut("Mod+Shift+D"),
     value: "deleteHeaderCel",
     tabindex: 0,
   },
   {
-    label: "Insert HeaderCel Left",
-    keybinding: "Ctrl+Shift+L",
+    label: "左に列を挿入",
+    keybinding: formatShortcut("Mod+Shift+L"),
     value: "insertHeaderCelLeft",
     tabindex: 1,
   },
   {
-    label: "Insert HeaderCel Right",
-    keybinding: "Ctrl+Shift+R",
+    label: "右に列を挿入",
+    keybinding: formatShortcut("Mod+Shift+R"),
     value: "insertHeaderCelRight",
     tabindex: 2,
   },
 ];
 
 export const HeaderCelContextMenu: FC<HeaderCelContextMenuProps> = (props) => {
-  return <BaseContextMenu {...props} data={headerCelMenuData} />;
+  return <BaseContextMenu {...props} data={headerCelMenuData()} />;
 };

@@ -35,12 +35,7 @@ export const MultipleSelection: Story = {
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     // 複数セル選択のボタンが表示されることを確認
-    // vscode-button要素を検索
-    const vscodeButtons = canvasElement.querySelectorAll("vscode-button");
-    const buttonTexts = Array.from(vscodeButtons).map((btn) => btn.textContent?.trim());
-
-    const hasBulkEditButton = buttonTexts.some((text) => text?.includes("一括編集"));
-    await expect(hasBulkEditButton).toBeTruthy();
+    await expect(within(canvasElement).getByLabelText("bulk edit")).toBeVisible();
   },
 };
 
@@ -53,15 +48,8 @@ export const CopyPasteButtons: Story = {
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     // コピーとペーストのボタンが表示されることを確認
-    // vscode-button要素を検索
-    const vscodeButtons = canvasElement.querySelectorAll("vscode-button");
-    const buttonTexts = Array.from(vscodeButtons).map((btn) => btn.textContent?.trim());
-
-    const hasCopyButton = buttonTexts.some((text) => text?.includes("コピー"));
-    const hasPasteButton = buttonTexts.some((text) => text?.includes("ペースト"));
-
-    await expect(hasCopyButton).toBeTruthy();
-    await expect(hasPasteButton).toBeTruthy();
+    await expect(within(canvasElement).getByLabelText("copy")).toBeVisible();
+    await expect(within(canvasElement).getByLabelText("paste")).toBeVisible();
   },
 };
 

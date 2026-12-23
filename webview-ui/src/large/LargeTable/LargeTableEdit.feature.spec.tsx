@@ -323,8 +323,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     "行番号の右クリックメニューで上に挿入すると、負のハンドルの空行の挿入が送られる",
     ({ Given, When, Then, And }) => {
       Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("2行目の行番号を右クリックしてメニューの「Insert Row Above」を選ぶ", () => {
-        selectFromMenu(2, "Insert Row Above");
+      When("2行目の行番号を右クリックしてメニューの「上に行を挿入」を選ぶ", () => {
+        selectFromMenu(2, "上に行を挿入");
       });
       Then("2行目のハンドルの直前に負のハンドルの空行を1行挿入する操作が送られる", () => {
         expect(sentOps()).toEqual([
@@ -344,11 +344,11 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     "最終行の下に続けて挿入すると、末尾への挿入の後に別の負のハンドルで挿入が送られる",
     ({ Given, When, Then, And }) => {
       Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("3行目の行番号を右クリックしてメニューの「Insert Row Below」を選ぶ", () => {
-        selectFromMenu(3, "Insert Row Below");
+      When("3行目の行番号を右クリックしてメニューの「下に行を挿入」を選ぶ", () => {
+        selectFromMenu(3, "下に行を挿入");
       });
-      And("3行目の行番号を右クリックしてメニューの「Insert Row Below」を選ぶ", () => {
-        selectFromMenu(3, "Insert Row Below");
+      And("3行目の行番号を右クリックしてメニューの「下に行を挿入」を選ぶ", () => {
+        selectFromMenu(3, "下に行を挿入");
       });
       Then(
         "1回目は末尾へ、2回目は1回目の行の直前へ、異なる負のハンドルで挿入する操作が送られる",
@@ -367,8 +367,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     "行番号の右クリックメニューで削除すると、その行のハンドルの削除が送られる",
     ({ Given, When, Then, And }) => {
       Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("2行目の行番号を右クリックしてメニューの「Delete Row」を選ぶ", () => {
-        selectFromMenu(2, "Delete Row");
+      When("2行目の行番号を右クリックしてメニューの「行を削除」を選ぶ", () => {
+        selectFromMenu(2, "行を削除");
       });
       Then("2行目のハンドルの行を削除する操作が送られる", () => {
         expect(sentOps()).toEqual([{ type: "deleteRows", handles: [2] }]);

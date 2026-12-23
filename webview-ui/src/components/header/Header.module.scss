@@ -1,39 +1,57 @@
+// ツールバー。幅が足りないときはグループ単位で折り返す
 .headerRoot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   width: 100%;
-  gap: 16px;
+  row-gap: 4px;
+}
+
+.group {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-left: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+
+  &:first-child {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+.button {
+  // アイコン中心の小さいボタンにする
+  &::part(base) {
+    min-width: 28px;
+    min-height: 26px;
+    padding: 1px 5px;
+  }
+
+  // 押せないボタンでも、ホバーで説明を表示できるようにする
+  &[disabled] {
+    pointer-events: auto;
+  }
 }
 
 .apply {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 80px;
-  height: 32px;
   margin-left: auto;
-}
-.applyButton {
-  width: 100%;
 }
 
 .rowSize {
   display: inline-flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  justify-content: center;
   align-items: center;
-  > vscode-label {
-    margin-right: 8px;
-  }
-}
-.rowSizeSelect {
-  width: 10em;
+  gap: 4px;
+  margin: 0 4px;
+  white-space: nowrap;
 }
 
-.buttons {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.rowSizeSelect {
+  width: 6.5em;
+}
+
+.headerCheckbox {
+  white-space: nowrap;
 }

@@ -401,7 +401,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
   );
 
   Scenario(
-    "選択した行の中を右クリックして Delete Row を選ぶと、選択中の全行を削除する",
+    "選択した行の中を右クリックして 行を削除 を選ぶと、選択中の全行を削除する",
     ({ Given, When, Then, And }) => {
       Given("5行の大容量ファイルを表示している", () => showRows(5));
       When(
@@ -411,8 +411,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
           clickCell(cellOf(4, "name"), { shiftKey: true });
         }
       );
-      And("3行目の「name」列のセルを右クリックして Delete Row を選ぶ", () =>
-        selectFromMenu(cellOf(3, "name"), "Delete Row")
+      And("3行目の「name」列のセルを右クリックして 行を削除 を選ぶ", () =>
+        selectFromMenu(cellOf(3, "name"), "行を削除")
       );
       Then("2行目から4行目の行を削除する操作が1回の編集として送られる", () => {
         expect(batches()).toEqual([[{ type: "deleteRows", handles: [2, 3, 4] }]]);
@@ -421,15 +421,15 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
   );
 
   Scenario(
-    "選択の外の行番号を右クリックして Delete Row を選ぶと、その行だけを削除する",
+    "選択の外の行番号を右クリックして 行を削除 を選ぶと、その行だけを削除する",
     ({ Given, When, Then, And }) => {
       Given("5行の大容量ファイルを表示している", () => showRows(5));
       When("1行目の行番号をクリックし、2行目の行番号を Shift を押しながらクリックする", () => {
         clickCell(rowHeader(1));
         clickCell(rowHeader(2), { shiftKey: true });
       });
-      And("4行目の行番号を右クリックして Delete Row を選ぶ", () =>
-        selectFromMenu(rowHeader(4), "Delete Row")
+      And("4行目の行番号を右クリックして 行を削除 を選ぶ", () =>
+        selectFromMenu(rowHeader(4), "行を削除")
       );
       Then("4行目の行を削除する操作が送られる", () => {
         expect(batches()).toEqual([[{ type: "deleteRows", handles: [4] }]]);
@@ -438,15 +438,15 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
   );
 
   Scenario(
-    "列を選択しているときの Delete Row は、右クリックした行だけを削除する",
+    "列を選択しているときの 行を削除 は、右クリックした行だけを削除する",
     ({ Given, When, Then, And }) => {
       Given("5行の大容量ファイルを表示している", () => showRows(5));
       When("「name」列のヘッダーをクリックする", async () => {
         clickCell(columnHeader("name"));
         await settle();
       });
-      And("3行目の「name」列のセルを右クリックして Delete Row を選ぶ", () =>
-        selectFromMenu(cellOf(3, "name"), "Delete Row")
+      And("3行目の「name」列のセルを右クリックして 行を削除 を選ぶ", () =>
+        selectFromMenu(cellOf(3, "name"), "行を削除")
       );
       Then("3行目の行を削除する操作が送られる", () => {
         expect(batches()).toEqual([[{ type: "deleteRows", handles: [3] }]]);

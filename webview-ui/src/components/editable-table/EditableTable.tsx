@@ -32,9 +32,12 @@ import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
 import { toSelectionRange } from "@/utilities/cellRange";
+import { rowIndexWidth } from "@/utilities/rowIndexWidth";
+import { toSelectionRect } from "@/utilities/selectionStats";
 import { PortalManager } from "../common/PortalManager";
 import { TextInputDialog } from "../common/TextInputDialog";
 import { Header } from "../header/Header";
+import { StatusBar } from "../status-bar/StatusBar";
 import { EditableCell } from "../table-cell/EditableCell";
 import { RowIndexCell } from "../table-cell/RowIndexCell";
 import { FilterInput } from "../table-header/FilterInput";
@@ -48,6 +51,7 @@ import {
   type RowIndexMapper,
 } from "./rowIndexMapper";
 import { editableTableFeatures, type EditableTableFeatures } from "./tableFeatures";
+import { TableNotice } from "./TableNotice";
 import type { EditableTableProps, RowData } from "./types";
 import { useSelectRange } from "./useSelectRange";
 
@@ -60,9 +64,11 @@ export const EditableTable: FC<EditableTableProps> = ({
   theme,
   setCSVArray,
   onApply,
+  isLoading = false,
 }) => {
   const { isIgnoreHeaderRow, rowSize, setIsIgnoreHeaderRow, setRowSize } = useHeaderAction();
   const {
+    createTable,
     insertRow: _insertRowRaw,
     deleteRow: _deleteRowRaw,
     updateRow: _updateRow,
@@ -341,6 +347,8 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // 列定義を生成。データ行の編集では作り直さないよう、ヘッダー行(列構成)だけに依存させる
   const headerRow: readonly string[] | undefined = csvArray[0];
+  // 行番号列の幅は桁数が変わるときだけ変わる
+  const indexColumnWidth = rowIndexWidth(dataRowCount);
   const columns = useMemo((): ColumnDef<EditableTableFeatures, RowData>[] => {
     if (headerRow === undefined || headerRow.length === 0) {
       return [];
@@ -351,7 +359,7 @@ export const EditableTable: FC<EditableTableProps> = ({
         id: ROW_IDX_KEY,
         accessorKey: ROW_IDX_KEY,
         header: "",
-        size: 40,
+        size: indexColumnWidth,
         enableResizing: false,
         enableSorting: false,
         cell: (props) => {
@@ -415,6 +423,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleResize,
     endResize,
     getColumnWidth,
+    indexColumnWidth,
   ]);
 
   // TanStack Tableのインスタンスを作成
@@ -534,6 +543,38 @@ export const EditableTable: FC<EditableTableProps> = ({
     // rowSizeを設定すると、useEffectでrowHeightが自動的に更新される
     setRowSize(size);
   }
+
+  // ステータス表示の集計対象
+  const selectionRect = useMemo(() => toSelectionRect(selectedCells), [selectedCells]);
+
+  // 作成した表は、設定にかかわらず1行目をヘッダーとして扱う
+  const handleCreateTable = () => {
+    setIsIgnoreHeaderRow(false);
+    createTable();
+  };
+
+  // 表示する行がないときの案内
+  const renderNotice = () => {
+    if (isLoading) {
+      return null;
+    }
+    if (columnCount === 0) {
+      return (
+        <TableNotice
+          message="このファイルは空です"
+          actionLabel="表を作成"
+          onAction={handleCreateTable}
+        />
+      );
+    }
+    if (data.length === 0) {
+      return <TableNotice message="データ行がありません" />;
+    }
+    if (viewRows.length === 0) {
+      return <TableNotice message="条件に一致する行がありません" />;
+    }
+    return null;
+  };
 
   const handleApply = useCallback(() => {
     onApply();
@@ -1016,13 +1057,16 @@ export const EditableTable: FC<EditableTableProps> = ({
         <DndProvider backend={HTML5Backend}>
           <div
             ref={tableContainerRef}
+            // フォーカスしたセルが固定した行番号列の下に隠れないようにする
+            style={{ scrollPaddingLeft: `${indexColumnWidth}px` }}
             className={[
               tableStyles.dataGrid,
               tableStyles.tableContainer,
               `${theme === "light" ? "rdg-light" : "rdg-dark"}`,
             ].join(" ")}
           >
-            <table className={tableStyles.table}>
+            {/* ウィンドウ幅に合わせて列が伸び縮みしないよう、表の幅を列の幅の合計にする */}
+            <table className={tableStyles.table} style={{ width: `${table.getTotalSize()}px` }}>
               <thead className={tableStyles.thead}>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id} className={tableStyles.headerRow}>
@@ -1135,6 +1179,7 @@ export const EditableTable: FC<EditableTableProps> = ({
                 })}
               </tbody>
             </table>
+            {renderNotice()}
           </div>
           <PortalManager
             isShowSearch={searchOpen}
@@ -1168,6 +1213,15 @@ export const EditableTable: FC<EditableTableProps> = ({
           />
         </DndProvider>
       </div>
+      {columnCount > 0 && (
+        <StatusBar
+          rows={searchTargetRows}
+          totalRowCount={data.length}
+          columnCount={columnCount}
+          isFiltering={columnFilters.length > 0}
+          selection={selectionRect}
+        />
+      )}
       {isBulkEditOpen && (
         <TextInputDialog
           title={`選択中の${selectedCells.size}セルを一括編集`}
