@@ -490,6 +490,48 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     }
   );
 
+  Scenario(
+    "Ctrl と + で上に行を挿入し、Ctrl と - で行を削除する",
+    ({ Given, When, And, Then }) => {
+      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+      When("2行目の「id」列のセルをクリックする", () => {
+        clickCell(cellOf(2, "id"));
+      });
+      And("Ctrl を押しながら + を押す", () => {
+        expect(press(focused(), "+", { ctrlKey: true, shiftKey: true })).toBe(false);
+      });
+      Then("2行目のハンドルの直前に負のハンドルの空行を1行挿入する操作が送られる", () => {
+        expect(sentOps()).toEqual([
+          { type: "insertRows", beforeHandle: 2, handles: [-1], rows: [["", ""]] },
+        ]);
+      });
+      When("Ctrl を押しながら - を押す", () => {
+        expect(press(focused(), "-", { ctrlKey: true })).toBe(false);
+      });
+      Then("挿入した行を削除する操作が送られる", () => {
+        expect(sentOps()[1]).toEqual({ type: "deleteRows", handles: [-1] });
+        expect(bodyRows()).toHaveLength(3);
+      });
+    }
+  );
+
+  Scenario(
+    "行番号の右クリックメニューの「値をクリア」で、その行の値を空にする",
+    ({ Given, When, Then }) => {
+      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+      When("2行目の行番号を右クリックしてメニューの「値をクリア」を選ぶ", async () => {
+        selectFromMenu(2, "値をクリア");
+        await act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      });
+      Then("2行目のハンドルの行を「」「」に置き換える操作が送られる", () => {
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["", ""] }]);
+      });
+    }
+  );
+
   Scenario("インデックス作成中は編集できないが、選択は移動できる", ({ Given, When, Then, And }) => {
     Given("3行の大容量ファイルをインデックス作成中で編集できない状態で表示している", () =>
       threeRows(true)

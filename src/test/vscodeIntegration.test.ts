@@ -91,6 +91,33 @@ suite("VSCodeとの連携", () => {
     assert.ok(!has("ctrl+z", "cmd+z", VIEW_TYPES[1]));
   });
 
+  test("Excelと同じ挿入・削除・上や左の値で埋めるキーは表だけが処理する", () => {
+    const bindings = (readManifest().contributes.keybindings ?? []).filter(
+      (b) => b.command === NOOP_COMMAND
+    );
+    const has = (key: string, viewType: string) =>
+      bindings.some(
+        (b) =>
+          b.key === `ctrl+${key}` &&
+          b.mac === `cmd+${key}` &&
+          b.when?.includes(`activeCustomEditorId == ${viewType}`) &&
+          ["sideBarFocus", "auxiliaryBarFocus", "panelFocus", "inputFocus"].every((focus) =>
+            b.when?.includes(`!${focus}`)
+          )
+      );
+    // Ctrl + +（Shift 付き・JIS 配列・テンキーを含む）と Ctrl + - は VSCode の拡大・縮小と重なる
+    for (const key of ["=", "shift+=", "shift+;", "numpad_add", "-", "numpad_subtract"]) {
+      for (const viewType of VIEW_TYPES) {
+        assert.ok(has(key, viewType), `ctrl+${key} (${viewType}) が登録されている`);
+      }
+    }
+    // Ctrl+D / Ctrl+R（上・左の値で埋める）は通常モードだけ
+    for (const key of ["d", "r"]) {
+      assert.ok(has(key, VIEW_TYPES[0]), `ctrl+${key} が登録されている`);
+      assert.ok(!has(key, VIEW_TYPES[1]), `大容量モードでは ctrl+${key} を登録しない`);
+    }
+  });
+
   test("何もしないコマンドはコマンドパレットに出ない", async () => {
     await getExtension().activate();
     const commands = await vscode.commands.getCommands(true);

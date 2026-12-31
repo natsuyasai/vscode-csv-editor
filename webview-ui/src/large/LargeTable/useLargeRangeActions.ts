@@ -261,5 +261,5 @@ export function useLargeRangeActions({
     return handled;
   };
 
-  return { clear, deleteRows, handleClipboardKey };
+  return { copy, cut, paste, clear, deleteRows, handleClipboardKey };
 }

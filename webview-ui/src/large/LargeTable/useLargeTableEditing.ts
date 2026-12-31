@@ -316,8 +316,17 @@ export function useLargeTableEditing({
   const rowMenuCount = menuRange ? menuRange.endRow - menuRange.startRow : 1;
 
   const handleRowShortcut = (e: React.KeyboardEvent, cell: CellPosition) => {
-    const action = ROW_SHORTCUTS[e.key.toLowerCase()];
-    if (!editable || !e.shiftKey || e.altKey || cell.row === HEADER_ROW || !action) {
+    // Excel と同じ Ctrl + +（Shift 付き・テンキー・= のどれでも）で上に行を挿入、Ctrl + - で行を削除する。
+    // ほかは Ctrl+Shift+I / B / D
+    const action: RowAction | undefined =
+      e.key === "+" || e.key === "="
+        ? "insertRowAbove"
+        : e.key === "-" && !e.shiftKey
+          ? "deleteRow"
+          : e.shiftKey
+            ? ROW_SHORTCUTS[e.key.toLowerCase()]
+            : undefined;
+    if (!editable || e.altKey || cell.row === HEADER_ROW || !action) {
       return;
     }
     e.preventDefault();
