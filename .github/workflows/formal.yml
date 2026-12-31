@@ -30,7 +30,7 @@ jobs:
       - name: Install Quint
         run: |
           mkdir -p "$RUNNER_TEMP/quint"
-          pnpm add --dir "$RUNNER_TEMP/quint" --ignore-workspace @informalsystems/quint@0.35.1
+          pnpm add --ignore-scripts --config.strict-dep-builds=false --dir "$RUNNER_TEMP/quint" --ignore-workspace @informalsystems/quint@0.35.1
 
       - name: Check all reachable states with TLC
         env:
