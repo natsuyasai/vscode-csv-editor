@@ -207,7 +207,7 @@ describe("LargeApp", () => {
       {
         type: "large/applyOps",
         revision: 0,
-        ops: [{ type: "setRow", handle: 2, row: ["1", "edited"] }],
+        ops: [{ type: "setRow", handle: 2, row: ["1", "edited"], cols: [1] }],
       },
     ]);
     expect(cellOf(2, 1)).toHaveTextContent("edited");
@@ -293,7 +293,7 @@ describe("LargeApp", () => {
       {
         type: "large/applyOps",
         revision: 2,
-        ops: [{ type: "setRow", handle: 2, row: ["1", "edited"] }],
+        ops: [{ type: "setRow", handle: 2, row: ["1", "edited"], cols: [1] }],
       },
     ]);
   });
@@ -325,7 +325,7 @@ describe("LargeApp", () => {
       {
         type: "large/applyOps",
         revision: 2,
-        ops: [{ type: "setRow", handle: 2, row: ["1", "edited"] }],
+        ops: [{ type: "setRow", handle: 2, row: ["1", "edited"], cols: [1] }],
       },
     ]);
   });

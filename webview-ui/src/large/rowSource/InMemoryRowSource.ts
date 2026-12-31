@@ -1,4 +1,5 @@
 import type { LargeOp, LargeRange } from "@message/largeMessages";
+import { mergeRow } from "@shared/large/mergeRow";
 import { ObservableRowSource, type FetchedRows, type RowSource } from "./RowSource";
 
 interface Entry {
@@ -67,7 +68,9 @@ export class InMemoryRowSource extends ObservableRowSource implements RowSource 
     switch (op.type) {
       case "setRow":
         this.entries = this.entries.map((entry) =>
-          entry.handle === op.handle ? { handle: entry.handle, row: op.row } : entry
+          entry.handle === op.handle
+            ? { handle: entry.handle, row: mergeRow(entry.row, op) }
+            : entry
         );
         break;
       case "deleteRows": {
@@ -77,11 +80,9 @@ export class InMemoryRowSource extends ObservableRowSource implements RowSource 
       }
       case "insertRows": {
         const inserted = op.rows.map((row, i) => ({ handle: op.handles[i], row }));
-        const at =
-          op.beforeHandle === null
-            ? -1
-            : this.entries.findIndex((entry) => entry.handle === op.beforeHandle);
-        const index = at === -1 ? this.entries.length : at;
+        const anchor = op.afterHandle ?? op.beforeHandle;
+        const at = this.entries.findIndex((entry) => entry.handle === anchor);
+        const index = at === -1 ? this.entries.length : op.afterHandle === undefined ? at : at + 1;
         this.entries = [...this.entries.slice(0, index), ...inserted, ...this.entries.slice(index)];
         break;
       }

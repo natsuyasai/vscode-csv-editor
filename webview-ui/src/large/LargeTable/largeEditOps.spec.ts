@@ -14,12 +14,13 @@ const source = () =>
   );
 
 describe("setCellOp", () => {
-  it("行の1列だけを置き換えた setRow を作る（元の行は変えない）", () => {
+  it("行の1列だけを置き換え、その列だけを cols に載せた setRow を作る（元の行は変えない）", () => {
     const row = ["2", "Bob"];
     expect(setCellOp(row, 2, 1, "Bobby", 2)).toEqual({
       type: "setRow",
       handle: 2,
       row: ["2", "Bobby"],
+      cols: [1],
     });
     expect(row).toEqual(["2", "Bob"]);
   });
@@ -29,6 +30,7 @@ describe("setCellOp", () => {
       type: "setRow",
       handle: 5,
       row: ["1", "", "x"],
+      cols: [2],
     });
   });
 });
@@ -52,18 +54,21 @@ describe("insertRowOp", () => {
     });
   });
 
-  it("下に挿入するときは、次の行のハンドルの直前に挿入する", () => {
-    expect(insertRowOp(source(), 0, "below", -3, 2)).toMatchObject({ beforeHandle: 2 });
-  });
-
-  it("最終行の下に挿入するときは末尾（null）に挿入する", () => {
-    expect(insertRowOp(source(), 2, "below", -1, 2)).toMatchObject({ beforeHandle: null });
+  it("下に挿入するときは、選んだ行のハンドルの直後に挿入する（表示の次の行には頼らない）", () => {
+    expect(insertRowOp(source(), 0, "below", -3, 2)).toEqual({
+      type: "insertRows",
+      beforeHandle: null,
+      afterHandle: 1,
+      handles: [-3],
+      rows: [["", ""]],
+    });
+    const partial = { getHandle: (i: number) => (i === 0 ? 7 : undefined) };
+    expect(insertRowOp(partial, 0, "below", -1, 2)).toMatchObject({ afterHandle: 7 });
   });
 
   it("基準の行のハンドルが分からない（未取得）ときは作らない", () => {
     expect(insertRowOp(source(), 5, "above", -1, 2)).toBeNull();
-    const partial = { rowCount: 3, getHandle: (i: number) => (i === 0 ? 1 : undefined) };
-    expect(insertRowOp(partial, 0, "below", -1, 2)).toBeNull();
+    expect(insertRowOp(source(), 5, "below", -1, 2)).toBeNull();
   });
 });
 

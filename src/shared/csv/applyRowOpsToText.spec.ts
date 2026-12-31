@@ -2,6 +2,7 @@ import { applyRowOpsToText, applyTextEdits, verifyAppliedRows } from "./applyRow
 import { DEFAULT_CSV_FORMAT, detectCsvFormat } from "./csvFormat";
 import type { CsvFormat } from "./csvFormat";
 import type { RowOp } from "./ops";
+import { scanRows } from "./rowScanner";
 
 const BOM = "﻿";
 
@@ -217,13 +218,26 @@ describe("applyTextEdits", () => {
   });
 });
 
+describe("末尾改行なしのテキストで最終行が空になるとき（大容量モードの保存と同じ。formal/alloy/rowText.als）", () => {
+  it.each([
+    ["空の行を末尾に足す", "a\nb", replaceRows(2, 0, [[""]]), "a\nb\n\n", 3],
+    ["最終行を空にする", "a\nb", replaceRows(1, 1, [[""]]), "a\n\n", 2],
+    ["最終行を消して、元の空行が最終行になる", "a\n\nb", replaceRows(2, 1), "a\n\n", 2],
+    ["全行を1つの空行にする", "a", replaceRows(0, 1, [[""]]), "\n", 1],
+    ["CRLF", "a\r\nb", replaceRows(1, 1, [[""]]), "a\r\n\r\n", 2],
+  ])("%s: 行が消えないよう末尾に改行を付ける", (_name, text, op, expected, rowCount) => {
+    const newText = apply(text, [op]);
+    expect(newText).toBe(expected);
+    expect(scanRows(newText).rows).toHaveLength(rowCount);
+  });
+});
+
 describe("verifyAppliedRows", () => {
   it("行数と区切りが期待どおりなら true", () => {
     expect(verifyAppliedRows("a\r\nb\r\n", 2, "\r\n")).toBe(true);
   });
 
-  it("行数が違えば false（末尾改行なしの末尾に空行を足すと行が消える）", () => {
-    expect(apply("a\nb", [replaceRows(2, 0, [[""]])])).toBe("a\nb\n");
+  it("行数が違えば false", () => {
     expect(verifyAppliedRows("a\nb\n", 3, "\n")).toBe(false);
   });
 

@@ -155,7 +155,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
         press(cellEditor(), "Enter");
       });
       Then("2行目のハンドルの行を「2」「Bobby」に置き換える操作が送られる", () => {
-        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Bobby"] }]);
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Bobby"], cols: [1] }]);
       });
       And("2行目の「name」列に「Bobby」と表示される", () => {
         expect(screen.queryByRole("textbox", { name: "セルの編集" })).not.toBeInTheDocument();
@@ -182,7 +182,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
         expect(press(cellEditor(), "Tab")).toBe(false);
       });
       Then("1行目のハンドルの行を「9」「Alice」に置き換える操作が送られる", () => {
-        expect(sentOps()).toEqual([{ type: "setRow", handle: 1, row: ["9", "Alice"] }]);
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 1, row: ["9", "Alice"], cols: [0] }]);
       });
       And("1行目の「name」列のセルが選択される", () => {
         expect(cellOf(1, "name")).toHaveAttribute("aria-selected", "true");
@@ -200,7 +200,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       press(focused(), "Delete");
     });
     Then("1行目のハンドルの行を「1」「」に置き換える操作が送られる", () => {
-      expect(sentOps()).toEqual([{ type: "setRow", handle: 1, row: ["1", ""] }]);
+      expect(sentOps()).toEqual([{ type: "setRow", handle: 1, row: ["1", ""], cols: [1] }]);
       expect(screen.queryByRole("textbox", { name: "セルの編集" })).not.toBeInTheDocument();
     });
   });
@@ -266,6 +266,35 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     }
   );
 
+  Scenario("Tab の後に別のセルへ移ってから戻ると、Enter は真下へ移る", ({ Given, When, Then }) => {
+    Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+    When("1行目の「id」列から Tab で進み、3行目をクリックしてから戻って Enter を押す", () => {
+      clickCell(cellOf(1, "id"));
+      press(focused(), "Tab");
+      clickCell(cellOf(3, "name"));
+      clickCell(cellOf(1, "name"));
+      press(focused(), "Enter");
+    });
+    Then("2行目の「name」列のセルが選択される", () => {
+      expect(cellOf(2, "name")).toHaveAttribute("aria-selected", "true");
+    });
+  });
+
+  Scenario(
+    "最終行で Tab の後に Enter を押しても、下の行が無いので動かない",
+    ({ Given, When, Then }) => {
+      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+      When("3行目の「id」列のセルをクリックして Tab と Enter を押す", () => {
+        clickCell(cellOf(3, "id"));
+        press(focused(), "Tab");
+        press(focused(), "Enter");
+      });
+      Then("3行目の「name」列のセルが選択されたままになる", () => {
+        expect(cellOf(3, "name")).toHaveAttribute("aria-selected", "true");
+      });
+    }
+  );
+
   Scenario("Tab で進んだ後の Enter は、Tab を始めた列の次の行へ移る", ({ Given, When, Then }) => {
     Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
     When("1行目の「id」列のセルをクリックして Tab と Enter を押す", () => {
@@ -289,7 +318,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
         press(cellEditor(), "ArrowLeft");
       });
       Then("2行目の「name」列を「Z」にする置き換えが送られる", () => {
-        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Z"] }]);
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Z"], cols: [1] }]);
       });
       And("2行目の「id」列のセルが選択される", () => {
         expect(cellOf(2, "id")).toHaveFocus();
@@ -433,16 +462,25 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       And("3行目の行番号を右クリックしてメニューの「下に行を挿入」を選ぶ", () => {
         selectFromMenu(3, "下に行を挿入");
       });
-      Then(
-        "1回目は末尾へ、2回目は1回目の行の直前へ、異なる負のハンドルで挿入する操作が送られる",
-        () => {
-          expect(sentOps()).toEqual([
-            { type: "insertRows", beforeHandle: null, handles: [-1], rows: [["", ""]] },
-            { type: "insertRows", beforeHandle: -1, handles: [-2], rows: [["", ""]] },
-          ]);
-          expect(bodyRows()).toHaveLength(5);
-        }
-      );
+      Then("どちらも3行目のハンドルの直後へ、異なる負のハンドルで挿入する操作が送られる", () => {
+        expect(sentOps()).toEqual([
+          {
+            type: "insertRows",
+            beforeHandle: null,
+            afterHandle: 3,
+            handles: [-1],
+            rows: [["", ""]],
+          },
+          {
+            type: "insertRows",
+            beforeHandle: null,
+            afterHandle: 3,
+            handles: [-2],
+            rows: [["", ""]],
+          },
+        ]);
+        expect(bodyRows()).toHaveLength(5);
+      });
     }
   );
 
@@ -490,30 +528,27 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     }
   );
 
-  Scenario(
-    "Ctrl と + で上に行を挿入し、Ctrl と - で行を削除する",
-    ({ Given, When, And, Then }) => {
-      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
-      When("2行目の「id」列のセルをクリックする", () => {
-        clickCell(cellOf(2, "id"));
-      });
-      And("Ctrl を押しながら + を押す", () => {
-        expect(press(focused(), "+", { ctrlKey: true, shiftKey: true })).toBe(false);
-      });
-      Then("2行目のハンドルの直前に負のハンドルの空行を1行挿入する操作が送られる", () => {
-        expect(sentOps()).toEqual([
-          { type: "insertRows", beforeHandle: 2, handles: [-1], rows: [["", ""]] },
-        ]);
-      });
-      When("Ctrl を押しながら - を押す", () => {
-        expect(press(focused(), "-", { ctrlKey: true })).toBe(false);
-      });
-      Then("挿入した行を削除する操作が送られる", () => {
-        expect(sentOps()[1]).toEqual({ type: "deleteRows", handles: [-1] });
-        expect(bodyRows()).toHaveLength(3);
-      });
-    }
-  );
+  Scenario("Ctrl と + で上に行を挿入し、Ctrl と - で行を削除する", ({ Given, When, And, Then }) => {
+    Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+    When("2行目の「id」列のセルをクリックする", () => {
+      clickCell(cellOf(2, "id"));
+    });
+    And("Ctrl を押しながら + を押す", () => {
+      expect(press(focused(), "+", { ctrlKey: true, shiftKey: true })).toBe(false);
+    });
+    Then("2行目のハンドルの直前に負のハンドルの空行を1行挿入する操作が送られる", () => {
+      expect(sentOps()).toEqual([
+        { type: "insertRows", beforeHandle: 2, handles: [-1], rows: [["", ""]] },
+      ]);
+    });
+    When("Ctrl を押しながら - を押す", () => {
+      expect(press(focused(), "-", { ctrlKey: true })).toBe(false);
+    });
+    Then("挿入した行を削除する操作が送られる", () => {
+      expect(sentOps()[1]).toEqual({ type: "deleteRows", handles: [-1] });
+      expect(bodyRows()).toHaveLength(3);
+    });
+  });
 
   Scenario(
     "行番号の右クリックメニューの「値をクリア」で、その行の値を空にする",
@@ -527,7 +562,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
         });
       });
       Then("2行目のハンドルの行を「」「」に置き換える操作が送られる", () => {
-        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["", ""] }]);
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["", ""], cols: [0, 1] }]);
       });
     }
   );
@@ -639,7 +674,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       });
       And("window に届いた時点で2行目を置き換える操作が送られている", () => {
         expect(opsAtWindow).toEqual([1]);
-        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Bobby"] }]);
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Bobby"], cols: [1] }]);
       });
       And("編集欄は閉じ、2行目の「name」列のセルが選択されている", () => {
         expect(screen.queryByRole("textbox")).not.toBeInTheDocument();

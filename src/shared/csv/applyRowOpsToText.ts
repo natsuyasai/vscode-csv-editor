@@ -37,10 +37,11 @@ type Segment = { kind: "original"; from: number; to: number } | { kind: "new"; r
  * - 末尾改行の有無は保つ。行があればテキスト上の実際の有無（最終行の後ろに区切りがあるか）、
  *   行が無い（空テキスト・BOM のみ）ときは `format.trailingNewline` に従う。
  *   末尾改行なしで末尾に挿入するときは直前に区切りを補い、末尾の行を消すときは直前の区切りも消す。
+ * - ただし末尾改行なしで最終行のテキストが空になるときは、読み直しても行が消えないよう末尾に区切りを付ける
+ *   （大容量モードの保存 largeCsvWriter と同じ。モデル: formal/alloy/rowText.als）。
  * - 先頭の BOM には触れない。全行を消す場合と、行が無いテキストへの挿入は BOM の後ろ全体の置換になる。
  *
  * 安全策: 次の場合、置換を適用したテキストを再パースした行構造が、行配列に op を splice した結果と一致しない。
- * - 末尾改行なしで、適用後の最終行のテキストが空になる（`[""]` を書き出した行や元の空行。再パースで行が消える）
  * - 改行コードが混在し、編集でクォート外の最初の改行が変わる（csv-parse が検出する行区切りが変わる）
  * 呼び出し側（拡張機能）は、適用後のテキストを `verifyAppliedRows(newText, rowCount, delimiter)` で検査し、
  * 失敗したとき、またはこの関数が例外を投げたときは webview に全文を送り直す（resync）こと。
@@ -179,7 +180,26 @@ class RowTextWriter {
       inserted = [];
     }
     this.pushEdit(edits, from, this.rows.length, inserted);
+    const last = edits.at(-1);
+    if (last && !this.trailingNewline && this.endsWithEmptyRow(segments)) {
+      // 元の最終行は空ではないので、最終行が空なら必ず末尾に触れる置換がある
+      last.text += this.delimiter;
+    }
     return edits;
+  }
+
+  /** 適用後の最終行のテキストが空か */
+  private endsWithEmptyRow(segments: readonly Segment[]): boolean {
+    const last = segments.at(-1);
+    if (last === undefined) {
+      return false;
+    }
+    if (last.kind === "original") {
+      const { start, end } = this.rows[last.to - 1];
+      return start === end;
+    }
+    const row = last.rows[last.rows.length - 1];
+    return stringifyRow(row, { delimiter: this.format.delimiter }) === "";
   }
 
   /** 元の行 [from, to) を新しい行で置き換える置換を追加する（変化が無ければ何もしない） */

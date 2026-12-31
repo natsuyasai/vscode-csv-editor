@@ -123,9 +123,11 @@ describe("viewOrder のプロパティ", () => {
             const count = seed.count;
             const handles = Array.from({ length: count }, () => nextHandle--);
             const target = seed.end ? null : (sample(before, seed.at) ?? null);
+            // 奇数行の挿入は、表示の行の直後（afterHandle）に入れる
+            const after = count % 2 === 1 && target !== null;
             op = {
               type: "insertRows",
-              beforeHandle: target,
+              ...(after ? { beforeHandle: null, afterHandle: target } : { beforeHandle: target }),
               handles,
               rows: handles.map(() => ["x"]),
             };
@@ -152,8 +154,17 @@ describe("viewOrder のプロパティ", () => {
           const kept = before.filter((h) => after.includes(h));
           expect(after.filter((h) => before.includes(h))).toEqual(kept);
           if (op.type === "insertRows") {
-            const at = op.beforeHandle === null ? after.length : after.indexOf(op.beforeHandle);
-            expect(after.slice(at - op.handles.length, at)).toEqual(op.handles);
+            if (op.afterHandle !== undefined) {
+              // 表示でもファイルの並びでも、選んだ行のすぐ下に入る
+              const at = after.indexOf(op.afterHandle) + 1;
+              expect(after.slice(at, at + op.handles.length)).toEqual(op.handles);
+              const stored = store.handlesInRange(0, store.rowCount);
+              const storedAt = stored.indexOf(op.afterHandle) + 1;
+              expect(stored.slice(storedAt, storedAt + op.handles.length)).toEqual(op.handles);
+            } else {
+              const at = op.beforeHandle === null ? after.length : after.indexOf(op.beforeHandle);
+              expect(after.slice(at - op.handles.length, at)).toEqual(op.handles);
+            }
           }
           // (d) 直後の Undo で元に戻り、Redo でもう一度同じになる
           stack.undo();

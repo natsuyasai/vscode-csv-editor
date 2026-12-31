@@ -101,6 +101,7 @@ export const useColumnResize = (defaultColumnWidth: number) => {
 
   return {
     columnWidths,
+    updateColumnWidths: setColumnWidths,
     getColumnWidth,
     setColumnWidth,
     startResize,

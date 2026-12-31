@@ -11,12 +11,11 @@ import { scanRows } from "./rowScanner";
  * 性質: テキストに op を当ててからパースした結果は、パースした配列に applyRowOps した結果と一致する
  * （verifyAppliedRows が成功する場合に限る。失敗すれば拡張機能は全文を送り直す）。
  *
- * verifyAppliedRows が失敗する既知の例外（これ以外では失敗しない）:
- * (a) 末尾改行なしのテキストで、適用後の最終行のテキストが空になる（[""] を書き出した行、または元の空行が最終行になる）。
- *     末尾改行を足さない方針のため、再パースでその行が消える（BOM のみのファイルへの [""] 追加も含む）。
- *     元の行 `""`（クォートした空セル）はテキストが空でないので消えない
- * (b) 改行コードが混在するテキストで、編集によってクォート外の最初の改行が変わり、検出される行区切りが変わる
- * (c) セル0個の行 [] は [""] として書き出される（行数は変わらないので検査では検出しない）。
+ * 末尾改行なしのテキストで適用後の最終行のテキストが空になるときは、行が消えないよう末尾に区切りが付く。
+ *
+ * verifyAppliedRows が失敗する、または結果が一致しない既知の例外:
+ * (a) 改行コードが混在するテキストで、編集によってクォート外の最初の改行が変わり、検出される行区切りが変わる
+ * (b) セル0個の行 [] は [""] として書き出される（行数は変わらないので検査では検出しない）。
  *     webview の行は必ず1セル以上なので、生成器は1セル以上の行だけを作る
  */
 
@@ -88,6 +87,12 @@ function toOps(seeds: OpSeed[], initialRowCount: number): RowOp[] {
   });
 }
 
+/** 最終行の後ろに区切りがあるか */
+function endsWithNewline(text: string): boolean {
+  const last = scanRows(text).rows.at(-1);
+  return last !== undefined && last.end < last.next;
+}
+
 /** 置換が元テキスト基準で昇順に並び、互いに重ならず、BOM に触れないこと */
 function expectWellFormedEdits(text: string, edits: { start: number; end: number }[]) {
   const contentStart = text.startsWith(BOM) ? BOM.length : 0;
@@ -123,8 +128,8 @@ describe("applyRowOpsToText - Property-Based Tests", () => {
         return (bom ? BOM : "") + body + (trailingNewline && rows.length > 0 ? eol : "");
       });
 
-    it("既知の例外(a)のときだけ検査が失敗し、それ以外ではパース結果が配列への適用と一致する", () => {
-      let exceptions = 0;
+    it("検査は必ず成功し、パース結果が配列への適用と一致する（最終行が空でも行は消えない）", () => {
+      let emptyLastRows = 0;
       fc.assert(
         fc.property(csvArb, opSeedsArb(20), (text, seeds) => {
           const format = detectCsvFormat(text);
@@ -145,21 +150,22 @@ describe("applyRowOpsToText - Property-Based Tests", () => {
             scan.rows.map((row) => [text.slice(row.start, row.end)]),
             ops.map((op) => ({ ...op, rows: op.rows.map((row) => [stringifyRow(row)]) }))
           );
-          const lastRowText = rowTexts.at(-1)?.[0];
-          const isKnownException = !hasTrailingNewline && lastRowText === "";
-          if (isKnownException) {
-            // 既知の例外では必ず検査が失敗する（＝検査の失敗は既知の例外のときだけ）
-            expect(ok).toBe(false);
-            exceptions++;
-            return;
-          }
           expect(ok).toBe(true);
           expectSameRows(parseRows(newText), expected);
+          if (!hasTrailingNewline && ops.length > 0 && rowTexts.length > 0) {
+            // 末尾改行が付くのは、付けないと最終行が消えるときだけ
+            const scanned = scanRows(newText).rows.at(-1);
+            const last = rowTexts.at(-1)?.[0];
+            if (last === "") {
+              emptyLastRows++;
+            }
+            expect(scanned !== undefined && scanned.end < scanned.next).toBe(last === "");
+          }
         }),
         { numRuns: NUM_RUNS }
       );
-      // 例外の判定で大半を捨てて検証が空振りしていないこと
-      expect(exceptions / NUM_RUNS).toBeLessThan(0.3);
+      // 最終行が空になる場合を十分に含んでいること
+      expect(emptyLastRows).toBeGreaterThan(0);
     });
 
     it("op を1件ずつ中間テキストに当てた結果と、まとめて当てた結果が一致する", () => {
@@ -173,11 +179,13 @@ describe("applyRowOpsToText - Property-Based Tests", () => {
           for (const op of ops) {
             const result = applyRowOpsToText(stepwise, [op], format);
             stepwise = applyTextEdits(stepwise, result.edits);
-            // 途中で行構造が崩れたら（既知の例外）以降の比較は意味を持たない
+            // 途中で行構造が崩れたら以降の比較は意味を持たない
             fc.pre(verifyAppliedRows(stepwise, result.rowCount, result.delimiter));
             // 途中でクォート外の改行が無くなると（全行削除・末尾改行なしの1行）、テキストから行区切りと
             // 末尾改行の有無が失われて書式の値に戻るので比較しない
             fc.pre(delimiter === null || scanRows(stepwise).delimiter === delimiter);
+            // 途中で最終行が空になると、その行を残すために末尾改行が付いたままになるので比較しない
+            fc.pre(endsWithNewline(stepwise) === endsWithNewline(text));
           }
           expect(combined).toBe(stepwise);
         }),

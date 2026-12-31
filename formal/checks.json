@@ -1,0 +1,27 @@
+{
+  "quint": [
+    { "file": "normalSync.qnt", "main": "normalSyncLegacy", "invariant": "keepsExternal", "expect": "violation" },
+    { "file": "normalSync.qnt", "main": "normalSyncLegacy", "invariant": "noSilentLoss", "expect": "violation" },
+    { "file": "normalSync.qnt", "main": "normalSyncLegacy", "invariant": "keepsFreshEdits", "expect": "violation" },
+    { "file": "normalSync.qnt", "main": "normalSyncMutant", "invariant": "converges", "expect": "violation" },
+    { "file": "normalSync.qnt", "main": "normalSyncFixed", "invariant": "inv", "expect": "ok" },
+    { "file": "columnHistory.qnt", "main": "columnHistoryLegacy", "invariant": "settingsFollowColumn", "expect": "violation" },
+    { "file": "columnHistory.qnt", "main": "columnHistoryLegacy", "invariant": "settingsSurvive", "expect": "violation" },
+    { "file": "columnHistory.qnt", "main": "columnHistoryFixed", "invariant": "inv", "expect": "ok" },
+    { "file": "largeRowEdit.qnt", "main": "largeRowEditLegacy", "invariant": "editsOnlyItsColumn", "expect": "violation" },
+    { "file": "largeRowEdit.qnt", "main": "largeRowEditFixed", "invariant": "inv", "expect": "ok" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentLegacy", "invariant": "indexMatchesFile", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentLegacy", "invariant": "savesSafely", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentLegacy", "invariant": "backupIsComplete", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentWithoutStamp", "invariant": "inv", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentWithoutRecheck", "invariant": "inv", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentWithoutKeep", "invariant": "inv", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentWithoutRevert", "invariant": "inv", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentWithoutDirty", "invariant": "inv", "expect": "violation" },
+    { "file": "largeDocument.qnt", "main": "largeDocumentFixed", "invariant": "inv", "expect": "ok" },
+    { "file": "tabEnter.qnt", "main": "tabEnterLegacyNormal", "invariant": "inv", "expect": "violation" },
+    { "file": "tabEnter.qnt", "main": "tabEnterLegacyLarge", "invariant": "inv", "expect": "violation" },
+    { "file": "tabEnter.qnt", "main": "tabEnterFixed", "invariant": "inv", "expect": "ok" }
+  ],
+  "alloy": ["columnRemap.als", "handleRemap.als", "viewOrder.als", "cutPaste.als", "rowText.als"]
+}

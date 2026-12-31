@@ -348,6 +348,37 @@ describe("RemoteRowSource", () => {
       expect(sent[0]).toEqual({ type: "large/applyOps", revision: 0, ops });
     });
 
+    it("cols のある setRow は、キャッシュの行のその列だけを置き換える（続けて送った別の列の編集を戻さない）", () => {
+      const { source, requests, respond } = createSource();
+      source.ensureRange(0, 5);
+      respond(requests()[0]);
+      source.applyOps([
+        { type: "setRow", handle: 2, row: ["new", "x"], cols: [0] },
+        { type: "setRow", handle: 2, row: ["v2", "y"], cols: [1] },
+      ]);
+      expect(source.getRow(2)).toEqual(["new", "y"]);
+      source.applyOps([{ type: "setRow", handle: 2, row: ["v2", "x", "z"], cols: [2] }]);
+      expect(source.getRow(2)).toEqual(["new", "y", "z"]);
+    });
+
+    it("afterHandle のある insertRows は、キャッシュのその行の直後に入れる", () => {
+      const { source, requests, respond } = createSource();
+      source.ensureRange(0, 5);
+      respond(requests()[0]);
+      source.applyOps([
+        {
+          type: "insertRows",
+          beforeHandle: null,
+          afterHandle: 2,
+          handles: [-1],
+          rows: [["n", ""]],
+        },
+      ]);
+      expect(source.getHandle(2)).toBe(2);
+      expect(source.getHandle(3)).toBe(-1);
+      expect(source.getHandle(4)).toBe(3);
+    });
+
     it("large/applyOps に最後に受け取った invalidate の revision を載せる", () => {
       const { source, sent } = loaded();
       source.handleMessage({ type: "large/invalidate", revision: 4, rowCount: 30 });
