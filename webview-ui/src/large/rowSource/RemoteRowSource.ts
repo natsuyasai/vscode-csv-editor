@@ -5,6 +5,7 @@ import {
   type LargeMessageToWebview,
   type LargeRange,
 } from "@message/largeMessages";
+import { mergeRow, type SetRowOp } from "@shared/large/mergeRow";
 import { vscode } from "../../utilities/vscode";
 import { ObservableRowSource, type FetchedRows, type RowSource } from "./RowSource";
 
@@ -180,7 +181,7 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
 
   /**
    * 編集操作を拡張機能へ送り、同時にキャッシュへ反映する。
-   * - setRow: キャッシュ内の同じハンドルの行を置き換える
+   * - setRow: キャッシュ内の同じハンドルの行を置き換える（cols があればその列だけ）
    * - insertRows / deleteRows: 位置以降の行をずらす。ずらした結果、中身が揃わなくなったページは捨てる。
    *   キャッシュに無いハンドルは位置が分からないため、行数だけ変えてキャッシュ全体を捨てる
    * - setHeader: ヘッダーを置き換える
@@ -363,7 +364,7 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
    * 続けて並ぶ setRow と deleteRows の行は、キャッシュを1回走査してまとめて反映する
    */
   private applyOptimistic(ops: readonly LargeOp[]): void {
-    let replaced = new Map<number, string[]>();
+    let replaced = new Map<number, SetRowOp[]>();
     const flush = () => {
       if (replaced.size > 0) {
         this.replaceRows(replaced);
@@ -372,14 +373,18 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
     };
     for (const op of ops) {
       if (op.type === "setRow") {
-        replaced.set(op.handle, op.row);
+        const previous = replaced.get(op.handle);
+        if (previous) {
+          previous.push(op);
+        } else {
+          replaced.set(op.handle, [op]);
+        }
         continue;
       }
       flush();
       switch (op.type) {
         case "insertRows": {
-          const position =
-            op.beforeHandle === null ? this.rowCount : this.findPosition(op.beforeHandle);
+          const position = this.insertPosition(op.beforeHandle, op.afterHandle);
           if (position === undefined) {
             this.discardAll(this.rowCount + op.rows.length);
           } else {
@@ -398,11 +403,22 @@ export class RemoteRowSource extends ObservableRowSource implements RowSource {
     flush();
   }
 
-  /** キャッシュ内の、ハンドルが一致する行を置き換える */
-  private replaceRows(replaced: ReadonlyMap<number, string[]>): void {
+  /** 挿入する表示位置。基準の行がキャッシュに無ければ undefined */
+  private insertPosition(beforeHandle: number | null, afterHandle?: number): number | undefined {
+    if (afterHandle !== undefined) {
+      const found = this.findPosition(afterHandle);
+      return found === undefined ? undefined : found + 1;
+    }
+    return beforeHandle === null ? this.rowCount : this.findPosition(beforeHandle);
+  }
+
+  /** キャッシュ内の、ハンドルが一致する行に setRow を順に当てる */
+  private replaceRows(replaced: ReadonlyMap<number, SetRowOp[]>): void {
     for (const [page, cached] of this.pages) {
       if (cached.handles.some((handle) => replaced.has(handle))) {
-        const rows = cached.rows.map((row, i) => replaced.get(cached.handles[i]) ?? row);
+        const rows = cached.rows.map((row, i) =>
+          (replaced.get(cached.handles[i]) ?? []).reduce(mergeRow, row)
+        );
         this.pages.set(page, { rows, handles: cached.handles });
       }
     }

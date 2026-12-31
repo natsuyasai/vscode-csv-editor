@@ -1,3 +1,4 @@
+/* global __dirname */
 import * as assert from "assert";
 import * as fs from "fs";
 import { suite, setup, teardown, test } from "mocha";

@@ -137,6 +137,23 @@ describe("RowStore", () => {
   });
 
   describe("insertRows", () => {
+    it("afterHandle があれば beforeHandle を使わず、その行の直後に挿入する", () => {
+      const store = new RowStore(4);
+      const insert = (afterHandle: number, handle: number) =>
+        store.apply({
+          type: "insertRows",
+          beforeHandle: null,
+          afterHandle,
+          handles: [handle],
+          rows: [["n"]],
+        });
+      insert(1, -1);
+      insert(3, -2);
+      expect(store.handlesInRange(0, store.rowCount)).toEqual([1, -1, 2, 3, -2]);
+      expect(() => insert(9, -3)).toThrow(RowStoreError);
+      expect(store.rowCount).toBe(5);
+    });
+
     it("beforeHandle の直前に挿入し、null なら末尾。逆操作は deleteRows", () => {
       const store = new RowStore(4);
       const inverse = store.apply({

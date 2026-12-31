@@ -38,9 +38,15 @@ async function checkQuint({ file, main, invariant, expect }) {
           ...["--max-steps", process.env.STEPS ?? "25", "--verbosity", "1", file],
         ];
   const { output } = await run(process.env.QUINT ?? "quint", args, path.join(root, "quint"));
-  const actual = output.includes("[violation]") ? "violation" : output.includes("[ok]") ? "ok" : "error";
+  const actual = output.includes("[violation]")
+    ? "violation"
+    : output.includes("[ok]")
+      ? "ok"
+      : "error";
   const states = /([\d,]+) distinct states found/.exec(output)?.[1];
-  const detail = states ? `${states} states` : (/\[(?:ok|violation)\][^\n]*/.exec(output)?.[0] ?? "");
+  const detail = states
+    ? `${states} states`
+    : (/\[(?:ok|violation)\][^\n]*/.exec(output)?.[0] ?? "");
   return [{ name: `${main}.${invariant}`, expect, actual, detail, output }];
 }
 
@@ -48,7 +54,15 @@ async function checkAlloy(file) {
   const out = mkdtempSync(path.join(tmpdir(), "alloy-"));
   const { output } = await run(
     "java",
-    ["-jar", process.env.ALLOY_JAR ?? "alloy.jar", "exec", "-f", "-o", out, path.join(root, "alloy", file)],
+    [
+      "-jar",
+      process.env.ALLOY_JAR ?? "alloy.jar",
+      "exec",
+      "-f",
+      "-o",
+      out,
+      path.join(root, "alloy", file),
+    ],
     out
   );
   const expected = [
@@ -88,5 +102,7 @@ const worker = async () => {
 };
 const jobs = Number(process.env.JOBS ?? Math.max(1, Math.min(4, availableParallelism() - 1)));
 await Promise.all(Array.from({ length: jobs }, worker));
-console.log(failed === 0 ? "すべて期待どおりです" : `期待と違う結果が ${String(failed)} 件あります`);
+console.log(
+  failed === 0 ? "すべて期待どおりです" : `期待と違う結果が ${String(failed)} 件あります`
+);
 process.exitCode = failed === 0 ? 0 : 1;

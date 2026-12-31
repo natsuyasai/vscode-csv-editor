@@ -32,6 +32,8 @@ suite("大容量モードのメッセージ型ガード", () => {
         revision: 3,
         ops: [
           { type: "setRow", handle: 3, row: ["a", ""] },
+          { type: "setRow", handle: 3, row: ["a", "b"], cols: [1] },
+          { type: "insertRows", beforeHandle: null, afterHandle: 2, handles: [-4], rows: [["a"]] },
           { type: "insertRows", beforeHandle: 3, handles: [-1, -2], rows: [["a"], []] },
           { type: "insertRows", beforeHandle: null, handles: [-3], rows: [["a"]] },
           { type: "deleteRows", handles: [0, -1] },
@@ -93,6 +95,24 @@ suite("大容量モードのメッセージ型ガード", () => {
       { type: "large/applyOps", revision: 0, ops: [{ type: "setRow", handle: 1.5, row: [] }] },
       { type: "large/applyOps", revision: 0, ops: [{ type: "setRow", handle: 1, row: [1] }] },
       { type: "large/applyOps", revision: 0, ops: [{ type: "setRow", handle: 1 }] },
+      {
+        type: "large/applyOps",
+        revision: 0,
+        ops: [{ type: "setRow", handle: 1, row: ["a"], cols: [-1] }],
+      },
+      {
+        type: "large/applyOps",
+        revision: 0,
+        ops: [
+          {
+            type: "insertRows",
+            beforeHandle: null,
+            afterHandle: "1",
+            handles: [-1],
+            rows: [["a"]],
+          },
+        ],
+      },
       {
         type: "large/applyOps",
         revision: 3,

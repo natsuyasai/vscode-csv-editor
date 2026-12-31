@@ -113,7 +113,8 @@ export function buildAppendOp(
 
 /**
  * 取り寄せた対象の行（plan.startRow から順）に plan の値を貼り付けた setRow を作る。
- * 行全体を送るので、列が足りない行は空のセルで colCount 列まで埋める。内容が変わらない行の op は作らない
+ * 行全体と、そのうち貼り付ける列（cols）を送る。列が足りない行は空のセルで colCount 列まで埋める。
+ * 内容が変わらない行の op は作らない
  */
 export function buildPasteOps(
   target: { rows: readonly (readonly string[])[]; handles: readonly number[] },
@@ -125,12 +126,14 @@ export function buildPasteOps(
   for (let i = 0; i < count; i++) {
     const base = target.rows[i];
     const next = Array.from({ length: Math.max(colCount, base.length) }, (_, c) => base[c] ?? "");
+    const cols: number[] = [];
     plan.values[i].forEach((value, j) => {
       next[plan.startCol + j] = value;
+      cols.push(plan.startCol + j);
     });
     // 列が足りない行の、無いセルを空にするだけなら書き換えない
     if (next.some((value, c) => value !== (base[c] ?? ""))) {
-      ops.push({ type: "setRow", handle: target.handles[i], row: next });
+      ops.push({ type: "setRow", handle: target.handles[i], row: next, cols });
     }
   }
   return ops;

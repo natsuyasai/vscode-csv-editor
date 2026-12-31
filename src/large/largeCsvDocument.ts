@@ -11,6 +11,7 @@ import {
   type LargeSortDirection,
 } from "../message/largeMessages";
 import { EditStack } from "../shared/large/editStack";
+import { mergeRow } from "../shared/large/mergeRow";
 import { normalizeFilters, normalizeSearchQuery } from "../shared/large/query";
 import { RowStore, type RowSegment, type RowStoreOp } from "../shared/large/rowStore";
 import { applyStoreOpToView, ViewOrder, type RemovedPlace } from "../shared/large/viewOrder";
@@ -309,20 +310,6 @@ const INDEXING_SAVE_MESSAGE =
   "行インデックスの作成中は保存できません。作成が終わってから保存してください";
 const CHANGED_SAVE_MESSAGE =
   "ファイルがほかのアプリで変更されているため保存できません。ファイルを読み直してから保存してください";
-
-/** 今の行 base の、op が書き換える列だけを op の値にした行（行全体を書き換えるなら op の行のまま） */
-function mergeRow(
-  base: readonly string[],
-  { row, cols }: Extract<LargeOp, { type: "setRow" }>
-): string[] {
-  if (!cols) {
-    return row;
-  }
-  const targets = new Set(cols);
-  return Array.from({ length: Math.max(base.length, row.length) }, (_, col) =>
-    targets.has(col) ? (row[col] ?? "") : (base[col] ?? "")
-  );
-}
 
 /** 追加行は数十万行のこともあるので、引数の数の上限を超える Math.min(...handles) は使わない */
 const lowestHandle = (current: number, handles: readonly number[]) =>
