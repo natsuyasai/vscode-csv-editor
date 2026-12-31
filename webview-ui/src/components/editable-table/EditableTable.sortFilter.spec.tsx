@@ -397,6 +397,45 @@ describe("EditableTable フィルター中の表示位置整合性", () => {
   });
 });
 
+describe("EditableTable コピー・貼り付けの結果の表示", () => {
+  const selectNameOf = (from: string, to: string) => {
+    fireEvent.mouseDown(cellOf(from, 0));
+    fireEvent.mouseEnter(cellOf(to, 0));
+    fireEvent.mouseUp(cellOf(to, 0));
+  };
+
+  it("コピーすると、コピーしたセルの数を表の下に表示する", async () => {
+    setup();
+    selectNameOf("a", "c");
+    fireEvent.click(screen.getByText("copy"));
+    expect(await screen.findByRole("status")).toHaveTextContent("3 セルをコピーしました");
+  });
+
+  it("コピーに失敗したら、失敗したことを表示する", async () => {
+    setup();
+    writeText.mockRejectedValue(new Error("denied"));
+    selectNameOf("a", "b");
+    fireEvent.click(screen.getByText("copy"));
+    expect(await screen.findByRole("status")).toHaveTextContent("コピーできませんでした");
+  });
+
+  it("貼り付けに失敗したら、失敗したことを表示する", async () => {
+    setup();
+    readText.mockRejectedValue(new Error("denied"));
+    selectNameOf("a", "a");
+    fireEvent.click(screen.getByText("paste"));
+    expect(await screen.findByRole("status")).toHaveTextContent("貼り付けできませんでした");
+  });
+
+  it("クリップボードが空なら、貼り付ける内容がないことを表示する", async () => {
+    setup();
+    readText.mockResolvedValue("");
+    selectNameOf("a", "a");
+    fireEvent.click(screen.getByText("paste"));
+    expect(await screen.findByRole("status")).toHaveTextContent("貼り付ける内容がありません");
+  });
+});
+
 describe("EditableTable フィルター入力欄", () => {
   it("入力欄には、どの列のフィルターかが分かる名前が付く", () => {
     setup(filterCsv);

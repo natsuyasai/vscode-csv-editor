@@ -67,6 +67,9 @@ import type { EditableTableProps, RowData } from "./types";
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
 const noopSetData: Dispatch<SetStateAction<RowData[]>> = () => {};
 
+/** コピー・貼り付けの結果を表の下に表示しておく時間 */
+const STATUS_MESSAGE_MS = 4000;
+
 export const EditableTable: FC<EditableTableProps> = ({
   csvArray,
   theme,
@@ -156,6 +159,25 @@ export const EditableTable: FC<EditableTableProps> = ({
     [releaseKeptRows]
   );
 
+  // コピー・貼り付けの結果を表の下に数秒だけ表示する
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showStatusMessage = useCallback((message: string) => {
+    if (statusTimerRef.current !== null) {
+      clearTimeout(statusTimerRef.current);
+    }
+    setStatusMessage(message);
+    statusTimerRef.current = setTimeout(() => setStatusMessage(null), STATUS_MESSAGE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (statusTimerRef.current !== null) {
+        clearTimeout(statusTimerRef.current);
+      }
+    },
+    []
+  );
+
   // セル選択機能
   const {
     isDragging,
@@ -186,7 +208,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     clearSelectedValues,
     handlePaste,
     clearSelection,
-  } = useCellSelection(data, noopSetData, writeCells, viewToDataIndex);
+  } = useCellSelection(data, noopSetData, writeCells, viewToDataIndex, showStatusMessage);
 
   const activeCell = selection?.active ?? null;
   // セル編集後の移動は表の行数が必要なため後で設定し、セルへは ref 経由で渡す
@@ -717,8 +739,8 @@ export const EditableTable: FC<EditableTableProps> = ({
   }, [handleCopy, refocusActive]);
 
   const handlePasteWrapper = useCallback(() => {
-    void handlePaste();
-  }, [handlePaste]);
+    void handlePaste().then(refocusActive);
+  }, [handlePaste, refocusActive]);
 
   // コンテキストメニュー外クリック時にメニューを閉じる
   useEffect(() => {
@@ -1221,6 +1243,7 @@ export const EditableTable: FC<EditableTableProps> = ({
           columnCount={columnCount}
           isFiltering={columnFilters.length > 0}
           selection={selectionRange}
+          message={statusMessage}
         />
       )}
       {isBulkEditOpen && (
