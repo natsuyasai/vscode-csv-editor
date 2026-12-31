@@ -853,6 +853,8 @@ export class LargeCsvDocument implements vscode.CustomDocument {
     const filePath = this.currentUri.fsPath;
     this.sourceStamp = statFile(filePath);
     await this.sourceStamp;
+    // 待っている間にタブが閉じられていたら、新しいインデックスとファイルハンドルを作らない（残り続けるため）
+    this.throwIfDisposed();
     // 前のインデックスを待っていた行の取得は、作り直したインデックスの進捗で進める
     const index = this.startIndex(filePath);
     this.reader = this.openReader(filePath);
@@ -972,6 +974,13 @@ export class LargeCsvDocument implements vscode.CustomDocument {
     this.throwIfDisposed();
     if (!this.store || !this.index.completed) {
       throw new Error("行インデックスの作成中は保存できません。作成が終わってから保存してください");
+    }
+    if ((await this.fileState()) === "changed") {
+      // 行インデックス（行の位置）は読み込んだときのファイルのもの。変わった後のファイルを古い位置で
+      // コピーすると壊れた内容で上書きするので、読み直すまで保存しない
+      throw new Error(
+        "ファイルがほかのアプリで変更されているため保存できません。ファイルを読み直してから保存してください"
+      );
     }
     const summary = await this.index.done;
     const header = this.store.header ? [...this.store.header] : await this.loadFileHeader();
