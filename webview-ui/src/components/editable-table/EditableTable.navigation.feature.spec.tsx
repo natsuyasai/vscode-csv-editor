@@ -326,6 +326,17 @@ describeFeature(feature, (context) => {
     });
   });
 
+  Scenario("Tabの後に別のセルへ移ってから戻ると、Enterは真下へ移る", ({ Given, When, And, Then }) => {
+    Given('"2,1" のセルを選んでいる', () => selectCell("2,1"));
+    When('"Tab" を押す', async () => press("Tab"));
+    And('"ArrowRight" を押す', async () => press("ArrowRight"));
+    And('"ArrowLeft" を押す', async () => press("ArrowLeft"));
+    And('"Enter" を押す', async () => press("Enter"));
+    Then('アクティブセルは "3,2" で、選択されているのはそのセルだけである', () => {
+      expectSingle("3,2");
+    });
+  });
+
   ScenarioOutline(
     "文字の入力で始めた編集では、矢印キーで確定して移る",
     ({ Given, When, Then, And }, vars) => {

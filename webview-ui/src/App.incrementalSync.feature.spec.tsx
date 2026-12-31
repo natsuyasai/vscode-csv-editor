@@ -235,29 +235,39 @@ describeFeature(feature, (context) => {
     });
   });
 
-  Scenario("拡張機能から全文が届くと保留中の操作は捨てられる", ({ Given, When, And, Then }) => {
-    Given('2行目を "1,9" に編集して送っている', editAndForget);
-    When('末尾に "3,3" の行を追加する', () => {
-      fireEvent.click(screen.getByText("appendRow"));
-    });
-    And('拡張機能からエポック 6 で "x,y\\n0,0\\n" の全文を受け取る', () => {
-      receiveUpdate(6, "x,y\n0,0\n");
-    });
-    And("デバウンスの時間が経過する", () => {
-      elapseDebounce();
-    });
-    Then("拡張機能へ何も送られない", () => {
-      expect(sent()).toHaveLength(0);
-    });
-    And('表は "x,y\\n0,0\\n" の内容になる', () => {
-      expect(screen.getByTestId("cells").textContent).toBe(
-        JSON.stringify([
-          ["x", "y"],
-          ["0", "0"],
-        ])
-      );
-    });
-  });
+  Scenario(
+    "拡張機能から全文が届くと保留中の操作は捨てられ、古いエポックのまま拡張機能に知らされる",
+    ({ Given, When, And, Then }) => {
+      Given('2行目を "1,9" に編集して送っている', editAndForget);
+      When('末尾に "3,3" の行を追加する', () => {
+        fireEvent.click(screen.getByText("appendRow"));
+      });
+      And('拡張機能からエポック 6 で "x,y\\n0,0\\n" の全文を受け取る', () => {
+        receiveUpdate(6, "x,y\n0,0\n");
+      });
+      Then("拡張機能へ1回だけ操作が送られる", () => {
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0].type).toBe("applyOps");
+      });
+      And("送られた操作のエポックは 5 である", () => {
+        expect(sent()[0].epoch).toBe(5);
+      });
+      And('表は "x,y\\n0,0\\n" の内容になる', () => {
+        expect(screen.getByTestId("cells").textContent).toBe(
+          JSON.stringify([
+            ["x", "y"],
+            ["0", "0"],
+          ])
+        );
+      });
+      When("デバウンスの時間が経過する", () => {
+        elapseDebounce();
+      });
+      Then("拡張機能へそれ以上何も送られない", () => {
+        expect(sent()).toHaveLength(1);
+      });
+    }
+  );
 
   Scenario("編集していない不揃いな行は操作に含まれない", ({ Given, When, Then }) => {
     Given('拡張機能からエポック 6 で "a,b,c\\n1\\n2,3,4\\n" の全文を受け取っている', () => {

@@ -201,6 +201,18 @@ describe("useCellSelection 削除と切り取り", () => {
     expect(written()).toEqual(["2,1=other"]);
   });
 
+  it("クリップボードが改行を CRLF に変えても（Windows）、切り取りの貼り付けとして元のセルを空にする", async () => {
+    const { result, writes, select, paste, written } = setup("");
+    select([0, 0], [1, 0]);
+    await act(() => result.current.handleCut());
+    writes.push(writes[0].replace(/\n/g, "\r\n"));
+    select([2, 1]);
+
+    await paste();
+
+    expect(written()).toEqual(["2,1=a0", "3,1=a1", "0,0=", "1,0="]);
+  });
+
   it("切り取りを取り消すと、貼り付けても元のセルは空にしない", async () => {
     const { result, select, paste, written } = setup("");
     select([0, 0]);
@@ -217,7 +229,12 @@ describe("useCellSelection 削除と切り取り", () => {
   it("コピーした範囲の目印は、データが書き換わると消える", async () => {
     Object.assign(navigator, { clipboard: { writeText: () => Promise.resolve() } });
     const { result, rerender } = renderHook(
-      ({ rows }) => useCellSelection(rows, () => {}, () => {}),
+      ({ rows }) =>
+        useCellSelection(
+          rows,
+          () => {},
+          () => {}
+        ),
       { initialProps: { rows: data } }
     );
     act(() => result.current.handleCellMouseDown(0, 0));
@@ -309,5 +326,52 @@ describe("useCellSelection 上・左のセルの値で埋める（Ctrl+D / Ctrl+
     act(() => result.current.fillFromNeighbor("right"));
 
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("useCellSelection クリップボードを読んでいる間の変化 (formal/quint/normalSync.qnt)", () => {
+  const renderPending = () => {
+    let resolveText: (text: string) => void = () => {};
+    Object.assign(navigator, {
+      clipboard: { readText: () => new Promise<string>((resolve) => (resolveText = resolve)) },
+    });
+    const calls: string[] = [];
+    const view = renderHook(
+      ({ name }) =>
+        useCellSelection(
+          data,
+          () => {},
+          () => calls.push(name)
+        ),
+      { initialProps: { name: "読み始めたときの表" } }
+    );
+    act(() => view.result.current.handleCellMouseDown(0, 0));
+    let pasted: Promise<void> = Promise.resolve();
+    act(() => {
+      pasted = view.result.current.handlePaste();
+    });
+    const finish = async () => {
+      resolveText("x");
+      await act(() => pasted);
+    };
+    return { ...view, calls, finish };
+  };
+
+  it("その間に表が編集されたら、最新の表に貼り付ける", async () => {
+    const { rerender, calls, finish } = renderPending();
+    rerender({ name: "最新の表" });
+
+    await finish();
+
+    expect(calls).toEqual(["最新の表"]);
+  });
+
+  it("その間に表が作り直されたら（外部の変更など）、古い内容で書き込まない", async () => {
+    const { unmount, calls, finish } = renderPending();
+    unmount();
+
+    await finish();
+
+    expect(calls).toEqual([]);
   });
 });

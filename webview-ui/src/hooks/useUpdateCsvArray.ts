@@ -1,4 +1,5 @@
 import { getRowId, inheritRowId } from "@/utilities/rowIdentity";
+import type { StructureChange, StructureDirection } from "@/utilities/structureChange";
 import { useHistory } from "./useHistory";
 
 const NEW_COLUMN_HEADER = "new column";
@@ -7,10 +8,25 @@ const NEW_COLUMN_HEADER = "new column";
 const NEW_TABLE_ROW_COUNT = 3;
 const NEW_TABLE_COLUMN_COUNT = 3;
 
-export function useUpdateCsvArray(
+/** 行・列の位置に紐づく設定を、元に戻す・やり直しに合わせるための操作（useStructureSettings） */
+export interface StructureSettings<Saved> {
+  /** 表から消える行・列の設定を取り出す */
+  saveSettings: (axis: "row" | "column", indices: readonly number[]) => Saved;
+  /** 並びの変化を元に戻す・やり直すときに設定を付け替え、履歴の反対側に残す変化を返す */
+  restoreSettings: (
+    change: StructureChange<Saved>,
+    direction: StructureDirection
+  ) => StructureChange<Saved>;
+}
+
+const span = (start: number, count: number) => Array.from({ length: count }, (_, i) => start + i);
+
+export function useUpdateCsvArray<Saved = unknown>(
   csvArray: Array<Array<string>>,
   setCSVArray: (csv: Array<Array<string>>) => void,
-  isIgnoreHeaderRow: boolean
+  isIgnoreHeaderRow: boolean,
+  /** 省略すると、設定の付け替えはしない */
+  settingsRef?: React.RefObject<StructureSettings<Saved> | null>
 ) {
   const {
     setDataAndPushHistory,
@@ -18,18 +34,47 @@ export function useUpdateCsvArray(
     redo: redoHistory,
     isEnabledUndo,
     isEnabledRedo,
-  } = useHistory(setCSVArray);
+  } = useHistory<string[][], StructureChange<Saved>[]>(setCSVArray);
 
   function undo() {
-    undoHistory(csvArray);
+    const settings = settingsRef?.current;
+    undoHistory(
+      csvArray,
+      settings
+        ? (changes) => changes.map((change) => settings.restoreSettings(change, "undo"))
+        : undefined
+    );
   }
 
   function redo() {
-    redoHistory(csvArray);
+    const settings = settingsRef?.current;
+    redoHistory(
+      csvArray,
+      settings
+        ? (changes) => changes.map((change) => settings.restoreSettings(change, "redo"))
+        : undefined
+    );
   }
 
-  function setCSVArrayAndPushHistory(newArray: Array<Array<string>>) {
-    setDataAndPushHistory(newArray, csvArray);
+  /** changes は行・列の並びの変化（行と列の両方が変わってもよい。互いに影響しない） */
+  function setCSVArrayAndPushHistory(
+    newArray: Array<Array<string>>,
+    changes?: StructureChange<Saved>[]
+  ) {
+    setDataAndPushHistory(newArray, csvArray, changes);
+  }
+
+  function inserted(axis: "row" | "column", start: number, count: number): StructureChange<Saved> {
+    return { kind: "insert", axis, indices: span(start, count) };
+  }
+
+  function deleted(axis: "row" | "column", indices: readonly number[]): StructureChange<Saved> {
+    return {
+      kind: "delete",
+      axis,
+      indices,
+      saved: settingsRef?.current?.saveSettings(axis, indices),
+    };
   }
 
   /** 行も列も存在しない状態（空ファイル） */
@@ -59,11 +104,10 @@ export function useUpdateCsvArray(
     const headerOffset = isIgnoreHeaderRow ? 0 : 1;
     const dataRowCount = csvArray.length - headerOffset;
     const position = Math.min(Math.max(insertRowIdx, 0), dataRowCount) + headerOffset;
-    setCSVArrayAndPushHistory([
-      ...csvArray.slice(0, position),
-      ...newRows,
-      ...csvArray.slice(position),
-    ]);
+    setCSVArrayAndPushHistory(
+      [...csvArray.slice(0, position), ...newRows, ...csvArray.slice(position)],
+      [inserted("row", position, count)]
+    );
     return newRows.map(getRowId);
   }
 
@@ -74,9 +118,19 @@ export function useUpdateCsvArray(
   /** 指定したデータ行をまとめて削除する */
   function deleteRows(deleteRowIndices: number[]) {
     const headerOffset = isIgnoreHeaderRow ? 0 : 1;
-    const targets = new Set(deleteRowIndices.map((index) => index + headerOffset));
+    const targets = new Set(
+      deleteRowIndices
+        .map((index) => index + headerOffset)
+        .filter((position) => position >= headerOffset && position < csvArray.length)
+    );
     setCSVArrayAndPushHistory(
-      csvArray.filter((_, position) => position < headerOffset || !targets.has(position))
+      csvArray.filter((_, position) => !targets.has(position)),
+      [
+        deleted(
+          "row",
+          [...targets].sort((a, b) => a - b)
+        ),
+      ]
     );
   }
 
@@ -115,7 +169,7 @@ export function useUpdateCsvArray(
       newRow.splice(insertColIdx, 0, ...added);
       return inheritRowId(row, newRow);
     });
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    setCSVArrayAndPushHistory(updatedCSVArray, [inserted("column", insertColIdx, count)]);
   }
 
   function insertCol(insertColIdx: number) {
@@ -131,7 +185,7 @@ export function useUpdateCsvArray(
       newRow.splice(deleteColIdx, count);
       return inheritRowId(row, newRow);
     });
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    setCSVArrayAndPushHistory(updatedCSVArray, [deleted("column", span(deleteColIdx, count))]);
   }
 
   function deleteCol(deleteColIdx: number) {
@@ -162,7 +216,9 @@ export function useUpdateCsvArray(
       return inheritRowId(row, newRow);
     });
 
-    setCSVArrayAndPushHistory(newCsvArray);
+    setCSVArrayAndPushHistory(newCsvArray, [
+      { kind: "move", axis: "column", from: sourceIdx, to: targetIdx },
+    ]);
   }
 
   function moveRows(sourceIdx: number, targetIdx: number) {
@@ -185,7 +241,9 @@ export function useUpdateCsvArray(
     const movingRow = csvArray[correctionSourceIdx];
     const newCsvArray = csvArray.filter((_, idx) => idx !== correctionSourceIdx);
     newCsvArray.splice(correctionTargetIdx, 0, movingRow);
-    setCSVArrayAndPushHistory(newCsvArray);
+    setCSVArrayAndPushHistory(newCsvArray, [
+      { kind: "move", axis: "row", from: correctionSourceIdx, to: correctionTargetIdx },
+    ]);
   }
 
   /**
@@ -251,7 +309,13 @@ export function useUpdateCsvArray(
     if (copiedRows.size === 0) {
       return [];
     }
-    setCSVArrayAndPushHistory(updatedCSVArray);
+    setCSVArrayAndPushHistory(
+      updatedCSVArray,
+      [
+        inserted("column", columnCount, requiredColumnCount - columnCount),
+        inserted("row", csvArray.length, requiredRowCount - csvArray.length),
+      ].filter((change) => change.kind === "move" || change.indices.length > 0)
+    );
     return updatedCSVArray.slice(csvArray.length).map(getRowId);
   }
 
