@@ -85,3 +85,15 @@ describe("HeaderCell IME入力", () => {
     expect(props.startEditing).toHaveBeenCalledWith(0, "");
   });
 });
+
+describe("HeaderCell 列名の編集の取り消し", () => {
+  it("Escape は編集を取り消すだけで、検索欄を閉じるなどのほかの処理へ伝えない", () => {
+    const props = createProps({ editingHeaderIndex: 0 });
+    renderCell(props);
+
+    const notPrevented = fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+
+    expect(props.cancelEditing).toHaveBeenCalledTimes(1);
+    expect(notPrevented).toBe(false);
+  });
+});

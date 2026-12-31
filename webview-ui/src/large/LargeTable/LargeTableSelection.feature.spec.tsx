@@ -401,7 +401,30 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
   );
 
   Scenario(
-    "選択した行の中を右クリックして 行を削除 を選ぶと、選択中の全行を削除する",
+    "複数の行を選択して 上に2行を挿入 を選ぶと、選択した行数の空行を挿入する",
+    ({ Given, When, Then, And }) => {
+      Given("5行の大容量ファイルを表示している", () => showRows(5));
+      When("2行目の行番号をクリックし、3行目の行番号を Shift を押しながらクリックする", () => {
+        clickCell(rowHeader(2));
+        clickCell(rowHeader(3), { shiftKey: true });
+      });
+      And("3行目の行番号を右クリックして 上に2行を挿入 を選ぶ", () =>
+        selectFromMenu(rowHeader(3), "上に2行を挿入")
+      );
+      Then("2行目のハンドルの直前に空行を2行挿入する操作が1回の編集として送られる", () => {
+        const empty = HEADER.map(() => "");
+        expect(batches()).toEqual([
+          [{ type: "insertRows", beforeHandle: 2, handles: [-1, -2], rows: [empty, empty] }],
+        ]);
+      });
+      And("7行になる", () => {
+        expect(source.rowCount).toBe(7);
+      });
+    }
+  );
+
+  Scenario(
+    "選択した行の中を右クリックして 3行を削除 を選ぶと、選択中の全行を削除する",
     ({ Given, When, Then, And }) => {
       Given("5行の大容量ファイルを表示している", () => showRows(5));
       When(
@@ -411,8 +434,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
           clickCell(cellOf(4, "name"), { shiftKey: true });
         }
       );
-      And("3行目の「name」列のセルを右クリックして 行を削除 を選ぶ", () =>
-        selectFromMenu(cellOf(3, "name"), "行を削除")
+      And("3行目の「name」列のセルを右クリックして 3行を削除 を選ぶ", () =>
+        selectFromMenu(cellOf(3, "name"), "3行を削除")
       );
       Then("2行目から4行目の行を削除する操作が1回の編集として送られる", () => {
         expect(batches()).toEqual([[{ type: "deleteRows", handles: [2, 3, 4] }]]);

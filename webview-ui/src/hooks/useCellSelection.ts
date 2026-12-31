@@ -54,7 +54,9 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   data: TData[],
   setData: React.Dispatch<React.SetStateAction<TData[]>>,
   updateCellsCallback?: (cells: CellUpdate[], options?: { expand?: boolean }) => void,
-  viewToDataIndex: (viewIndex: number) => number | undefined = identityRowIndexMapper.toDataIndex
+  viewToDataIndex: (viewIndex: number) => number | undefined = identityRowIndexMapper.toDataIndex,
+  /** コピー・貼り付けの結果を知らせる（表の下に表示する） */
+  onNotice?: (message: string) => void
 ) => {
   const [selection, setSelection] = useState<GridSelection | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -377,12 +379,14 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     // クリップボードにコピー
     try {
       await navigator.clipboard.writeText(text);
+      onNotice?.(`${String(rangeArea(selectionRange))} セルをコピーしました`);
       return true;
     } catch (err) {
       console.error("クリップボードへのコピーに失敗しました:", err);
+      onNotice?.("コピーできませんでした");
       return false;
     }
-  }, [selectionRange, data, viewToDataIndex]);
+  }, [selectionRange, data, viewToDataIndex, onNotice]);
 
   // 選択中のセルをコピー
   const handleCopy = useCallback(async () => {
@@ -413,6 +417,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     try {
       const rows = parseTsv(await navigator.clipboard.readText());
       if (rows.length === 0) {
+        onNotice?.("貼り付ける内容がありません");
         return;
       }
 
@@ -454,8 +459,9 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       });
     } catch (err) {
       console.error("クリップボードからの読み取りに失敗しました:", err);
+      onNotice?.("貼り付けできませんでした");
     }
-  }, [selectionRange, data, writeCells, viewToDataIndex, selectRange]);
+  }, [selectionRange, data, writeCells, viewToDataIndex, selectRange, onNotice]);
 
   // 選択をクリア
   const clearSelection = useCallback(() => {

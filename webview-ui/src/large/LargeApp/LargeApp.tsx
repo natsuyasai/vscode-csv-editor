@@ -159,7 +159,7 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
   // 受け手を付けた時点で、描画前に届いていたメッセージも順に処理される
   useEffect(() => messages.attach(handleMessage), [messages, handleMessage]);
 
-  // Ctrl+F で検索を開く（インデックス作成中は開かず、VSCode の標準の動作に任せる）
+  // Ctrl+F で検索を開く、Ctrl+Shift+H でフィルター行を切り替える（インデックス作成中は何もしない）
   const shortcuts = useMemo(
     () => [
       {
@@ -168,6 +168,15 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
         preventDefault: true,
         condition: () => enabled,
         handler: () => setSearchOpen(true),
+      },
+      // 通常モードと同じキーでフィルター行を切り替える
+      {
+        key: "h",
+        mod: true,
+        shift: true,
+        preventDefault: true,
+        condition: () => enabled,
+        handler: () => setFilterRowVisible((visible) => !visible),
       },
     ],
     [enabled]
