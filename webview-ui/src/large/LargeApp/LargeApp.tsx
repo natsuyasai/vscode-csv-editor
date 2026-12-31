@@ -218,9 +218,18 @@ export function LargeApp({ init, theme, messages, postMessage }: LargeAppProps) 
         }
       />
       {error !== null && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
+        <div role="alert" className={styles.error}>
+          <span className={styles.errorText}>{error}</span>
+          <button
+            type="button"
+            className={styles.errorClose}
+            aria-label="エラーを閉じる"
+            title="閉じる"
+            onClick={() => setError(null)}
+          >
+            <span className="codicon codicon-close" />
+          </button>
+        </div>
       )}
       {notice !== null && (
         <p role="alert" className={styles.error}>
