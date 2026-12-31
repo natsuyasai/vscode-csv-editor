@@ -6,7 +6,7 @@ import { applyRowOpsToText, verifyAppliedRows } from "../shared/csv/applyRowOpsT
 import type { RowOpsTextEdits } from "../shared/csv/applyRowOpsToText";
 import { CsvFormat, DEFAULT_CSV_FORMAT, detectCsvFormat } from "../shared/csv/csvFormat";
 import { disposeAll } from "../util/dispose";
-import { getThemeKind, getWebviewHtml } from "./webviewContent";
+import { getThemeKind, getWebviewHtml, getWebviewOptions } from "./webviewContent";
 import { loggerDisposable, logWarning } from "../util/logger";
 import type { NormalResolveDecision } from "../large/openRouting";
 
@@ -116,9 +116,7 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
 
   private setupEditor(document: vscode.TextDocument, webviewPanel: vscode.WebviewPanel): void {
     // Setup initial content for the webview
-    webviewPanel.webview.options = {
-      enableScripts: true,
-    };
+    webviewPanel.webview.options = getWebviewOptions(this.context.extensionUri);
     webviewPanel.webview.html = getWebviewHtml(webviewPanel.webview, this.context.extensionUri);
 
     function updateTheme() {

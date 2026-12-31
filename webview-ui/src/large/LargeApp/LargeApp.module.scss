@@ -19,4 +19,33 @@
   color: var(--vscode-errorForeground);
   background-color: var(--vscode-inputValidation-errorBackground, transparent);
   font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.errorText {
+  flex: 1;
+  min-width: 0;
+}
+
+// エラーを閉じるボタン
+.errorClose {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--vscode-toolbar-hoverBackground);
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+  }
 }

@@ -18,6 +18,17 @@ export function getThemeKind(): ThemeKind {
 }
 
 /**
+ * webview の設定。読み込めるローカルのファイルは、webview のビルド成果物だけに絞る
+ * （既定ではワークスペース全体と拡張機能のフォルダが読める）。
+ */
+export function getWebviewOptions(extensionUri: vscode.Uri): vscode.WebviewOptions {
+  return {
+    enableScripts: true,
+    localResourceRoots: [vscode.Uri.joinPath(extensionUri, "webview-ui", "build")],
+  };
+}
+
+/**
  * webview（React のビルド成果物）を読み込む HTML。通常モードと大容量モードで共通。
  * どちらのモードかは、webview が送る `init` への応答（`update` か `large/init`）で決まる。
  */

@@ -2,14 +2,13 @@
   "name": "csv-editor",
   "displayName": "csv-editor",
   "description": "Edit CSV files in a spreadsheet-like table editor with sorting, filtering, undo/redo, and copy/paste.",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "license": "MIT",
   "keywords": [
     "csv",
     "editor",
     "table",
     "spreadsheet",
-    "tsv",
     "excel",
     "data"
   ],
@@ -88,14 +87,14 @@
         },
         {
           "command": "csv-editor.openAsText",
-          "when": "activeCustomEditorId == csv-editor.openEditor",
+          "when": "activeCustomEditorId == csv-editor.openEditor || activeCustomEditorId == csv-editor.largeEditor",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
           "command": "csv-editor.openAsText",
-          "when": "activeCustomEditorId == csv-editor.openEditor"
+          "when": "activeCustomEditorId == csv-editor.openEditor || activeCustomEditorId == csv-editor.largeEditor"
         },
         {
           "command": "csv-editor.handledByTable",

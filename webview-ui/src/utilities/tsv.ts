@@ -26,6 +26,8 @@ export const parseTsv = (text: string): string[][] => {
   let currentRow: string[] = [];
   let currentCell = "";
   let inQuotes = false;
+  // クォートで囲まれた値はセルの先頭からしか始まらない（Excel 互換）。途中の " は文字として読む
+  let atCellStart = true;
   let i = 0;
 
   while (i < text.length) {
@@ -52,15 +54,17 @@ export const parseTsv = (text: string): string[][] => {
         continue;
       }
     } else {
-      if (char === '"') {
+      if (char === '"' && atCellStart) {
         // クォートの開始
         inQuotes = true;
+        atCellStart = false;
         i++;
         continue;
       } else if (char === "\t") {
         // セルの区切り
         currentRow.push(currentCell);
         currentCell = "";
+        atCellStart = true;
         i++;
         continue;
       } else if (char === "\n") {
@@ -69,6 +73,7 @@ export const parseTsv = (text: string): string[][] => {
         rows.push(currentRow);
         currentRow = [];
         currentCell = "";
+        atCellStart = true;
         i++;
         continue;
       } else if (char === "\r" && nextChar === "\n") {
@@ -77,11 +82,13 @@ export const parseTsv = (text: string): string[][] => {
         rows.push(currentRow);
         currentRow = [];
         currentCell = "";
+        atCellStart = true;
         i += 2;
         continue;
       } else {
         // 通常の文字
         currentCell += char;
+        atCellStart = false;
         i++;
         continue;
       }

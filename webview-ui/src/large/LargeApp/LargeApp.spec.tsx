@@ -156,6 +156,17 @@ describe("LargeApp", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("読み込みに失敗しました");
   });
 
+  test("エラーの表示は閉じるボタンで消せ、次のエラーはまた表示される", () => {
+    show();
+    receive({ type: "large/error", message: "保存したためソートを取り消しました" });
+
+    fireEvent.click(screen.getByRole("button", { name: "エラーを閉じる" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    receive({ type: "large/error", message: "読み込みに失敗しました" });
+    expect(screen.getByRole("alert")).toHaveTextContent("読み込みに失敗しました");
+  });
+
   test("window に直接届いたメッセージは処理しない（受信は AppRouter の中継だけ）", () => {
     show();
     act(() => {
