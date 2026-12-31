@@ -18,3 +18,8 @@
   column-gap: 12px;
   margin-left: auto;
 }
+
+// 操作の結果の一時的な案内
+.message {
+  color: var(--vscode-foreground);
+}

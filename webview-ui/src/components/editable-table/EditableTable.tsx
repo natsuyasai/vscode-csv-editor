@@ -67,6 +67,9 @@ import type { EditableTableProps, RowData } from "./types";
 // useCellSelection の setData フォールバック（履歴管理なし）は使われない
 const noopSetData: Dispatch<SetStateAction<RowData[]>> = () => {};
 
+/** コピー・貼り付けの結果を表の下に表示しておく時間 */
+const STATUS_MESSAGE_MS = 4000;
+
 export const EditableTable: FC<EditableTableProps> = ({
   csvArray,
   theme,
@@ -156,6 +159,25 @@ export const EditableTable: FC<EditableTableProps> = ({
     [releaseKeptRows]
   );
 
+  // コピー・貼り付けの結果を表の下に数秒だけ表示する
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showStatusMessage = useCallback((message: string) => {
+    if (statusTimerRef.current !== null) {
+      clearTimeout(statusTimerRef.current);
+    }
+    setStatusMessage(message);
+    statusTimerRef.current = setTimeout(() => setStatusMessage(null), STATUS_MESSAGE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (statusTimerRef.current !== null) {
+        clearTimeout(statusTimerRef.current);
+      }
+    },
+    []
+  );
+
   // セル選択機能
   const {
     isDragging,
@@ -186,7 +208,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     clearSelectedValues,
     handlePaste,
     clearSelection,
-  } = useCellSelection(data, noopSetData, writeCells, viewToDataIndex);
+  } = useCellSelection(data, noopSetData, writeCells, viewToDataIndex, showStatusMessage);
 
   const activeCell = selection?.active ?? null;
   // セル編集後の移動は表の行数が必要なため後で設定し、セルへは ref 経由で渡す
@@ -363,6 +385,20 @@ export const EditableTable: FC<EditableTableProps> = ({
     contextTargetRef.current = dataRowIndex;
     openRowContextMenu(dataRowIndex, top, left);
   };
+  // データのセルの右クリック: 選択範囲の外ならそのセルを選択し直し、選択範囲の行を対象にメニューを開く
+  const handleDataCellContextMenu = (
+    dataRowIndex: number,
+    viewRow: number,
+    col: number,
+    top: number,
+    left: number
+  ) => {
+    if (!isCellSelected(viewRow, col)) {
+      select({ row: viewRow, col });
+    }
+    contextTargetRef.current = dataRowIndex;
+    openRowContextMenu(dataRowIndex, top, left);
+  };
   const handleColumnContextMenu = (col: number, top: number, left: number) => {
     if (!isColumnInSelection(col) || (isRowSelection && !isColumnSelection)) {
       selectColumn(col, false);
@@ -483,6 +519,13 @@ export const EditableTable: FC<EditableTableProps> = ({
     getColumnWidth,
     indexColumnWidth,
   ]);
+
+  /** フィルター入力欄の名前に使う列名（列名が空・ヘッダーなしなら列の番号） */
+  const filterColumnName = (columnId: string) => {
+    const index = Number(columnId.replace("col", ""));
+    const name = isIgnoreHeaderRow ? "" : (headerRow[index] ?? "");
+    return name !== "" ? name : String(index + 1);
+  };
 
   // 検索結果は table の行データから導出するため、ref 経由で参照する
   const searchHighlightRef = useRef<ReturnType<typeof useTableSearch>["getHighlight"]>(
@@ -710,8 +753,8 @@ export const EditableTable: FC<EditableTableProps> = ({
   }, [handleCopy, refocusActive]);
 
   const handlePasteWrapper = useCallback(() => {
-    void handlePaste();
-  }, [handlePaste]);
+    void handlePaste().then(refocusActive);
+  }, [handlePaste, refocusActive]);
 
   // コンテキストメニュー外クリック時にメニューを閉じる
   useEffect(() => {
@@ -1011,10 +1054,11 @@ export const EditableTable: FC<EditableTableProps> = ({
           onAlignmentChange={handleAlignmentChange}
           onInsertRow={addRows}
           onDeleteRow={deleteSelectedRows}
-          isRowSelected={isRowSelection}
+          // セルだけの選択でも、ショートカット（Ctrl+Shift+D）と同じく選択範囲の行・列を削除できる
+          isRowSelected={selectionRange !== null && !(isColumnSelection && !isRowSelection)}
           onInsertColumn={addColumns}
           onDeleteColumn={deleteSelectedColumns}
-          isColumnSelected={isColumnSelection}
+          isColumnSelected={selectionRange !== null && !(isRowSelection && !isColumnSelection)}
           onBulkEdit={openBulkEdit}
           onClearSelection={clearSelection}
           onCopy={handleCopyWrapper}
@@ -1081,7 +1125,10 @@ export const EditableTable: FC<EditableTableProps> = ({
                           }}
                         >
                           {header.column.getCanFilter() && header.column.id !== ROW_IDX_KEY ? (
-                            <FilterInput column={header.column} />
+                            <FilterInput
+                              column={header.column}
+                              ariaLabel={`列「${filterColumnName(header.column.id)}」のフィルター`}
+                            />
                           ) : null}
                         </th>
                       ))}
@@ -1119,12 +1166,26 @@ export const EditableTable: FC<EditableTableProps> = ({
                         const alignment = colIndex >= 0 ? getColumnAlignment(colIndex) : undefined;
                         const isRowIndexCell = cell.column.id === ROW_IDX_KEY;
 
-                        const handleCellContextMenu = isRowIndexCell
-                          ? (e: React.MouseEvent) => {
-                              e.preventDefault();
-                              handleRowContextMenu(row.index, e.clientY, e.clientX);
-                            }
-                          : undefined;
+                        // 行番号でもデータのセルでも、右クリックで行のメニューを開く（大容量モードと同じ）
+                        const handleCellContextMenu = (e: React.MouseEvent) => {
+                          if (isRowIndexCell) {
+                            e.preventDefault();
+                            handleRowContextMenu(row.index, e.clientY, e.clientX);
+                            return;
+                          }
+                          // 編集中の入力欄では、標準のメニュー（コピー・貼り付けなど）を残す
+                          if (e.target instanceof HTMLTextAreaElement) {
+                            return;
+                          }
+                          e.preventDefault();
+                          handleDataCellContextMenu(
+                            row.index,
+                            virtualRow.index,
+                            colIndex,
+                            e.clientY,
+                            e.clientX
+                          );
+                        };
 
                         return (
                           <td
@@ -1211,6 +1272,7 @@ export const EditableTable: FC<EditableTableProps> = ({
           columnCount={columnCount}
           isFiltering={columnFilters.length > 0}
           selection={selectionRange}
+          message={statusMessage}
         />
       )}
       {isBulkEditOpen && (

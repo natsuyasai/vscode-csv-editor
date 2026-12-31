@@ -36,9 +36,10 @@ export function insertRowOp(
   source: HandleLookup,
   viewIndex: number,
   where: "above" | "below",
-  handle: number,
+  handle: number | readonly number[],
   colCount: number
 ): LargeOp | null {
+  const handles = typeof handle === "number" ? [handle] : [...handle];
   if (source.getHandle(viewIndex) === undefined) {
     return null;
   }
@@ -54,8 +55,8 @@ export function insertRowOp(
   return {
     type: "insertRows",
     beforeHandle,
-    handles: [handle],
-    rows: [Array.from({ length: colCount }, () => "")],
+    handles,
+    rows: handles.map(() => Array.from({ length: colCount }, () => "")),
   };
 }
 

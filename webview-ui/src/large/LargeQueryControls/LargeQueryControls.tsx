@@ -1,3 +1,4 @@
+import { formatShortcut } from "@/utilities/shortcutLabel";
 import type { JobKind, QueryJob } from "../LargeApp/LargeQueryController";
 import styles from "./LargeQueryControls.module.scss";
 
@@ -51,11 +52,20 @@ export function LargeQueryActions({
         className={styles.button}
         aria-pressed={filterRowVisible}
         disabled={!enabled}
+        title={`列のフィルターを表示・非表示 (${formatShortcut("Mod+Shift+H")})`}
         onClick={onToggleFilterRow}
       >
-        フィルタ
+        <span className={`codicon codicon-filter ${styles.icon}`} />
+        フィルター
       </button>
-      <button type="button" className={styles.button} disabled={!enabled} onClick={onOpenSearch}>
+      <button
+        type="button"
+        className={styles.button}
+        disabled={!enabled}
+        title={`検索 (${formatShortcut("Mod+F")})`}
+        onClick={onOpenSearch}
+      >
+        <span className={`codicon codicon-search ${styles.icon}`} />
         検索
       </button>
     </>
@@ -76,7 +86,7 @@ export function LargeSnapshotNotice({ disabled, onReapply }: LargeSnapshotNotice
   return (
     <>
       <span>
-        ソート・フィルタを適用中です。編集しても並び替え・絞り込みは再実行されません（再適用で更新）。
+        ソート・フィルターを適用中です。編集しても並び替え・絞り込みは再実行されません（再適用で更新）。
       </span>
       <button type="button" className={styles.button} disabled={disabled} onClick={onReapply}>
         再適用

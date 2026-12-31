@@ -248,6 +248,7 @@ export function LargeTable({
     pageRows: Math.max(1, Math.floor(viewportHeight / LARGE_ROW_HEIGHT)),
     clearSelection: ranges.clear,
     deleteRows: ranges.deleteRows,
+    onNotice,
   });
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!ranges.handleClipboardKey(e, editing !== null)) {
@@ -585,6 +586,7 @@ export function LargeTable({
         contextMenuProps={rowMenu.props}
         onSelect={rowMenu.select}
         onClose={rowMenu.close}
+        count={rowMenu.count}
       />
     </div>
   );

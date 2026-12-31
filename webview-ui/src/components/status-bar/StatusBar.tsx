@@ -11,6 +11,8 @@ export interface StatusBarProps {
   isFiltering: boolean;
   /** 選択範囲（表示位置）。選択がなければ null */
   selection: CellRange | null;
+  /** 操作の結果の一時的な案内（コピーしたセルの数など）。なければ表示しない */
+  message?: string | null;
 }
 
 export const StatusBar: FC<StatusBarProps> = ({
@@ -19,6 +21,7 @@ export const StatusBar: FC<StatusBarProps> = ({
   columnCount,
   isFiltering,
   selection,
+  message = null,
 }) => {
   // 大きな選択の集計は、選択の表示を待たせないよう後回しにする
   const deferredSelection = useDeferredValue(selection);
@@ -31,6 +34,11 @@ export const StatusBar: FC<StatusBarProps> = ({
   return (
     <div className={styles.statusBar} role="group" aria-label="ステータスバー">
       <span>{`${rowCountText} 行 × ${columnCount} 列`}</span>
+      {message !== null && (
+        <span role="status" className={styles.message}>
+          {message}
+        </span>
+      )}
       {stats !== null && stats.cellCount > 1 && (
         <span className={styles.selection}>
           <span>{`選択: ${formatStatNumber(stats.cellCount)} セル`}</span>

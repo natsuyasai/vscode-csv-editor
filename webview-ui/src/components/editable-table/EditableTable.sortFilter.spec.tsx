@@ -16,6 +16,8 @@ type HeaderProps = {
   onCopy?: () => void;
   onPaste?: () => void;
   onToggleFilters?: () => void;
+  isRowSelected?: boolean;
+  isColumnSelected?: boolean;
 };
 type PortalProps = {
   searchProps: { onSearch: (t: string) => void; onNext: () => void };
@@ -33,6 +35,7 @@ vi.mock("../header/Header", () => ({
       <button onClick={p.onCopy}>copy</button>
       <button onClick={p.onPaste}>paste</button>
       <button onClick={p.onToggleFilters}>toggle filters</button>
+      <span data-testid="can-delete">{`row:${String(p.isRowSelected)} column:${String(p.isColumnSelected)}`}</span>
     </div>
   ),
 }));
@@ -394,6 +397,107 @@ describe("EditableTable フィルター中の表示位置整合性", () => {
       ["b", "12"],
       ["c", "1"],
     ]);
+  });
+});
+
+describe("EditableTable コピー・貼り付けの結果の表示", () => {
+  const selectNameOf = (from: string, to: string) => {
+    fireEvent.mouseDown(cellOf(from, 0));
+    fireEvent.mouseEnter(cellOf(to, 0));
+    fireEvent.mouseUp(cellOf(to, 0));
+  };
+
+  it("コピーすると、コピーしたセルの数を表の下に表示する", async () => {
+    setup();
+    selectNameOf("a", "c");
+    fireEvent.click(screen.getByText("copy"));
+    expect(await screen.findByRole("status")).toHaveTextContent("3 セルをコピーしました");
+  });
+
+  it("コピーに失敗したら、失敗したことを表示する", async () => {
+    setup();
+    writeText.mockRejectedValue(new Error("denied"));
+    selectNameOf("a", "b");
+    fireEvent.click(screen.getByText("copy"));
+    expect(await screen.findByRole("status")).toHaveTextContent("コピーできませんでした");
+  });
+
+  it("貼り付けに失敗したら、失敗したことを表示する", async () => {
+    setup();
+    readText.mockRejectedValue(new Error("denied"));
+    selectNameOf("a", "a");
+    fireEvent.click(screen.getByText("paste"));
+    expect(await screen.findByRole("status")).toHaveTextContent("貼り付けできませんでした");
+  });
+
+  it("クリップボードが空なら、貼り付ける内容がないことを表示する", async () => {
+    setup();
+    readText.mockResolvedValue("");
+    selectNameOf("a", "a");
+    fireEvent.click(screen.getByText("paste"));
+    expect(await screen.findByRole("status")).toHaveTextContent("貼り付ける内容がありません");
+  });
+});
+
+describe("EditableTable ツールバーの行・列の削除", () => {
+  const canDelete = () => screen.getByTestId("can-delete").textContent;
+
+  it("何も選択していなければ、行も列も削除できない", () => {
+    setup();
+    expect(canDelete()).toBe("row:false column:false");
+  });
+
+  it("セルを選択していれば、ショートカットと同じくその行・列を削除できる", () => {
+    setup();
+    fireEvent.mouseDown(cellOf("b", 0));
+    fireEvent.mouseUp(cellOf("b", 0));
+    expect(canDelete()).toBe("row:true column:true");
+  });
+
+  it("列全体を選択しているときは列だけ、行全体のときは行だけを削除できる", () => {
+    setup();
+    const header = screen.getByText("num").closest<HTMLElement>("[tabindex]")!;
+    fireEvent.focus(header);
+    fireEvent.click(header);
+    expect(canDelete()).toBe("row:false column:true");
+
+    fireEvent.click(rowIndexCellOf("a"));
+    expect(canDelete()).toBe("row:true column:false");
+  });
+});
+
+describe("EditableTable セルの右クリック", () => {
+  it("選択の外のセルを右クリックすると、そのセルを選択して行のメニューを開く対象にする", () => {
+    const { setCSVArray } = setup();
+    fireEvent.contextMenu(cellOf("b", 1).closest("td")!);
+    fireEvent.click(screen.getByText("ctx delete"));
+    expect(setCSVArray).toHaveBeenLastCalledWith([
+      ["name", "num"],
+      ["a", "3"],
+      ["c", "2"],
+    ]);
+  });
+
+  it("選択範囲の中のセルを右クリックすると、選択している行すべてが対象になる", () => {
+    const { setCSVArray } = setup();
+    fireEvent.mouseDown(cellOf("a", 0));
+    fireEvent.mouseEnter(cellOf("b", 1));
+    fireEvent.mouseUp(cellOf("b", 1));
+    fireEvent.contextMenu(cellOf("b", 0).closest("td")!);
+    fireEvent.click(screen.getByText("ctx delete"));
+    expect(setCSVArray).toHaveBeenLastCalledWith([
+      ["name", "num"],
+      ["c", "2"],
+    ]);
+  });
+});
+
+describe("EditableTable フィルター入力欄", () => {
+  it("入力欄には、どの列のフィルターかが分かる名前が付く", () => {
+    setup(filterCsv);
+    fireEvent.click(screen.getByText("toggle filters"));
+    expect(screen.getByRole("textbox", { name: "列「num」のフィルター" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "列「name」のフィルター" })).toBeTruthy();
   });
 });
 

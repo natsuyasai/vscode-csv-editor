@@ -167,6 +167,24 @@ describe("LargeApp", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("読み込みに失敗しました");
   });
 
+  test("Ctrl+Shift+H でフィルター行の表示を切り替える（通常モードと同じキー）", () => {
+    show({ ...INIT, indexing: false });
+    const toggle = screen.getByRole("button", { name: "フィルター" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.keyDown(document.body, { key: "H", ctrlKey: true, shiftKey: true });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.keyDown(document.body, { key: "H", ctrlKey: true, shiftKey: true });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("フィルターと検索のボタンは、説明にショートカットを添える", () => {
+    show({ ...INIT, indexing: false });
+    expect(screen.getByRole("button", { name: "フィルター" }).title).toMatch(/Shift\+H/);
+    expect(screen.getByRole("button", { name: "検索" }).title).toMatch(/\+F/);
+  });
+
   test("window に直接届いたメッセージは処理しない（受信は AppRouter の中継だけ）", () => {
     show();
     act(() => {
