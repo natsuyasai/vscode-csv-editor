@@ -21,6 +21,8 @@ export interface EditingCell extends CellPosition {
   revision?: number;
   original: string;
   value: string;
+  /** 文字の入力で始めた編集（入力モード）なら true。矢印キーで確定して移る */
+  entry?: boolean;
 }
 
 export interface UseLargeTableEditingOptions {
@@ -135,7 +137,36 @@ export function useLargeTableEditing({
     }
   };
 
+  /**
+   * Tab で進み始めた列（Excel と同じく、Tab の後の Enter はその列の次の行へ戻る）。
+   * at は Tab で最後に移った先で、選択がそこから動いていたら使わない
+   */
+  const tabOriginRef = useRef<{ col: number; at: CellPosition } | null>(null);
+  const isSameCell = (a: CellPosition, b: CellPosition) => a.row === b.row && a.col === b.col;
+
+  /** Tab / Shift+Tab の移動先（Tab を始めた列を覚える） */
+  const tabTarget = (from: CellPosition, backward: boolean): CellPosition => {
+    const to = moveCell(from, "Tab", backward, bounds()) ?? from;
+    const origin = tabOriginRef.current;
+    tabOriginRef.current = { col: origin && isSameCell(origin.at, from) ? origin.col : from.col, at: to };
+    return to;
+  };
+
+  /** Enter / Shift+Enter の移動先（データ行の中で上下へ。先頭行から列名へは移らない） */
+  const enterTarget = (from: CellPosition, backward: boolean): CellPosition => {
+    const origin = tabOriginRef.current;
+    tabOriginRef.current = null;
+    if (from.row === HEADER_ROW) {
+      return from;
+    }
+    const lastRow = Math.max(0, bounds().rowCount - 1);
+    const row = Math.min(lastRow, Math.max(0, from.row + (backward ? -1 : 1)));
+    const col = !backward && origin && isSameCell(origin.at, from) ? origin.col : from.col;
+    return { row, col };
+  };
+
   const startEditing = (cell: CellPosition, initial?: string) => {
+    const entry = initial !== undefined;
     if (!editable) {
       return;
     }
@@ -158,6 +189,7 @@ export function useLargeTableEditing({
         revision: source.revision,
         original,
         value: initial ?? original,
+        entry,
       });
     }
     // 選択中のセルのままでも、見える位置までのスクロール（選択の変化で行う）をさせる
@@ -188,11 +220,19 @@ export function useLargeTableEditing({
         focusRequestRef.current = false;
         return;
       case "down":
-        select(moveCell(from, "ArrowDown", false, bounds()) ?? from);
+      case "up":
+        select(enterTarget(from, move === "up"));
         return;
       case "next":
       case "prev":
-        select(moveCell(from, "Tab", move === "prev", bounds()) ?? from);
+        select(tabTarget(from, move === "prev"));
+        return;
+      case "left":
+      case "right":
+        tabOriginRef.current = null;
+        select(
+          moveCell(from, move === "left" ? "ArrowLeft" : "ArrowRight", false, bounds()) ?? from
+        );
         return;
       case "stay":
         select(from);
@@ -326,10 +366,22 @@ export function useLargeTableEditing({
       handleRowShortcut(e, cell);
       return;
     }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      select(tabTarget(cell, e.shiftKey));
+      return;
+    }
     const moved = moveCell(cell, e.key, e.shiftKey, bounds());
     if (moved) {
       e.preventDefault();
+      tabOriginRef.current = null;
       select(moved);
+      return;
+    }
+    if (e.key === "Enter" && cell.row !== HEADER_ROW) {
+      // Excel と同じく、Enter は編集を始めずに下へ（Shift+Enter は上へ）移る。編集は F2 か文字の入力で始める
+      e.preventDefault();
+      select(enterTarget(cell, e.shiftKey));
       return;
     }
     if (!editable) {
@@ -343,7 +395,6 @@ export function useLargeTableEditing({
     switch (e.key) {
       case "Enter":
       case "F2":
-      case " ":
         e.preventDefault();
         startEditing(cell);
         return;

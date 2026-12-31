@@ -367,6 +367,7 @@ export function LargeTable({
         value={editing.value}
         label={multiline ? "セルの編集" : "列名の編集"}
         multiline={multiline}
+        entryMode={editing.entry === true}
         onChange={changeEditingValue}
         onCommit={finishEditing}
         onCancel={cancelEditing}

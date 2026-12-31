@@ -232,13 +232,96 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     When("2行目の「name」列のセルをクリックする", () => {
       clickCell(cellOf(2, "name"));
     });
-    And("Enter を押して編集を始め、そのまま Enter を押す", () => {
-      press(focused(), "Enter");
+    And("F2 を押して編集を始め、そのまま Enter を押す", () => {
+      press(focused(), "F2");
       expect(cellEditor()).toHaveValue("Bob");
       press(cellEditor(), "Enter");
     });
     Then("操作は送られない", () => {
       expect(sentOps()).toEqual([]);
+    });
+  });
+
+  const editorIsClosed = () => screen.queryByRole("textbox", { name: "セルの編集" }) === null;
+
+  Scenario(
+    "選択中の Enter と Shift+Enter は編集を始めずに下・上へ移る",
+    ({ Given, When, Then }) => {
+      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+      When("2行目の「name」列のセルをクリックして Enter を押す", () => {
+        clickCell(cellOf(2, "name"));
+        expect(press(focused(), "Enter")).toBe(false);
+      });
+      Then("編集欄は表示されず、3行目の「name」列のセルが選択される", () => {
+        expect(editorIsClosed()).toBe(true);
+        expect(cellOf(3, "name")).toHaveFocus();
+      });
+      When("Shift+Enter を2回押す", () => {
+        press(focused(), "Enter", { shiftKey: true });
+        press(focused(), "Enter", { shiftKey: true });
+      });
+      Then("1行目の「name」列のセルが選択される", () => {
+        expect(cellOf(1, "name")).toHaveFocus();
+      });
+    }
+  );
+
+  Scenario("Tab で進んだ後の Enter は、Tab を始めた列の次の行へ移る", ({ Given, When, Then }) => {
+    Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+    When("1行目の「id」列のセルをクリックして Tab と Enter を押す", () => {
+      clickCell(cellOf(1, "id"));
+      press(focused(), "Tab");
+      press(focused(), "Enter");
+    });
+    Then("2行目の「id」列のセルが選択される", () => {
+      expect(cellOf(2, "id")).toHaveFocus();
+    });
+  });
+
+  Scenario(
+    "文字の入力で始めた編集では、矢印キーで確定して隣のセルへ移る",
+    ({ Given, When, Then, And }) => {
+      Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+      When("2行目の「name」列のセルをクリックして「Z」を入力し、左矢印キーを押す", () => {
+        clickCell(cellOf(2, "name"));
+        press(focused(), "Z");
+        expect(cellEditor()).toHaveValue("Z");
+        press(cellEditor(), "ArrowLeft");
+      });
+      Then("2行目の「name」列を「Z」にする置き換えが送られる", () => {
+        expect(sentOps()).toEqual([{ type: "setRow", handle: 2, row: ["2", "Z"] }]);
+      });
+      And("2行目の「id」列のセルが選択される", () => {
+        expect(cellOf(2, "id")).toHaveFocus();
+      });
+    }
+  );
+
+  Scenario("F2 で始めた編集では、矢印キーは編集欄の中の移動に使う", ({ Given, When, Then }) => {
+    Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+    let notPrevented = false;
+    When("2行目の「name」列のセルをクリックして F2 を押し、左矢印キーを押す", () => {
+      clickCell(cellOf(2, "name"));
+      press(focused(), "F2");
+      notPrevented = press(cellEditor(), "ArrowLeft");
+    });
+    Then("編集欄は開いたままで、操作は送られない", () => {
+      expect(notPrevented).toBe(true);
+      expect(cellEditor()).toHaveValue("Bob");
+      expect(sentOps()).toEqual([]);
+    });
+  });
+
+  Scenario("編集中の Shift+Enter は確定して上へ移る", ({ Given, When, Then }) => {
+    Given("3行の大容量ファイルを編集できる状態で表示している", () => threeRows());
+    When("2行目の「name」列のセルをクリックして F2 を押し、Shift+Enter を押す", () => {
+      clickCell(cellOf(2, "name"));
+      press(focused(), "F2");
+      press(cellEditor(), "Enter", { shiftKey: true });
+    });
+    Then("編集欄は閉じ、1行目の「name」列のセルが選択される", () => {
+      expect(editorIsClosed()).toBe(true);
+      expect(cellOf(1, "name")).toHaveFocus();
     });
   });
 
