@@ -93,6 +93,20 @@ const sortBy = (text: string) => {
   fireEvent.keyDown(headerOf(text), { key: "Enter" });
 };
 
+describe("EditableTable 列見出しの Backspace", () => {
+  it("Backspace で編集を始めて Escape で取り消すと、列名は元のまま残る", () => {
+    render(<Wrapper />);
+    selectHeader("name");
+    fireEvent.keyDown(headerOf("name"), { key: "Backspace" });
+
+    const textarea = document.querySelector<HTMLTextAreaElement>("thead textarea")!;
+    expect(textarea.value).toBe("");
+    fireEvent.keyDown(textarea, { key: "Escape" });
+
+    expect(screen.getByText("name")).toBeTruthy();
+  });
+});
+
 describe("EditableTable ソートの追従", () => {
   it("左に列を挿入しても、ソートは同じ列に付いたままになる", () => {
     render(<Wrapper />);

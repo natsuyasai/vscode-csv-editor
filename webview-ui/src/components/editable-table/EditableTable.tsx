@@ -1051,7 +1051,6 @@ export const EditableTable: FC<EditableTableProps> = ({
                         focusedColumnIndex={focusedColumnIndex}
                         editingHeaderIndex={editingHeaderIndex}
                         editingHeaderValue={editingHeaderValue}
-                        updateCol={_updateCol}
                         startEditing={startEditing}
                         finishEditing={finishEditing}
                         cancelEditing={cancelEditing}

@@ -26,7 +26,6 @@ const createProps = (overrides: Record<string, unknown> = {}) => ({
   focusedColumnIndex: null,
   editingHeaderIndex: null as number | null,
   editingHeaderValue: "abc",
-  updateCol: vi.fn(),
   startEditing: vi.fn(),
   finishEditing: vi.fn(),
   cancelEditing: vi.fn(),
