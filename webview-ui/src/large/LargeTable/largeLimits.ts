@@ -21,3 +21,5 @@ export const deleteRowsLimitMessage = (count: number) =>
   `${limitMessage("削除できる", "選択", count)}。範囲を狭めてください`;
 export const pasteLimitMessage = (count: number) =>
   limitMessage("貼り付けできる", "貼り付け", count);
+export const insertRowsLimitMessage = (count: number) =>
+  `${limitMessage("挿入できる", "選択", count)}。範囲を狭めてください`;

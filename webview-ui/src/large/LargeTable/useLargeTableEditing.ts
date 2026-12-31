@@ -1,4 +1,4 @@
-import type { LargeOp } from "@message/largeMessages";
+import { MAX_RANGE_CELLS, type LargeOp } from "@message/largeMessages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useContextMenu } from "../../hooks/useContextMenu";
 import { isImeInputStart } from "../../utilities/ime";
@@ -6,6 +6,7 @@ import type { RowSource } from "../rowSource/RowSource";
 import { HEADER_ROW, moveCell, navigateCell, type CellPosition } from "./cellNavigation";
 import type { CommitMove } from "./LargeCellEditor";
 import { deleteRowOp, insertRowOp, setCellOp, setHeaderOp } from "./largeEditOps";
+import { insertRowsLimitMessage } from "./largeLimits";
 import { extendCell, isInRange, rangeCellCount } from "./largeSelection";
 import { isTextEntry } from "./textEntry";
 import type { LargeSelection } from "./useLargeSelection";
@@ -36,6 +37,8 @@ export interface UseLargeTableEditingOptions {
   clearSelection: () => boolean;
   /** 表示位置 [startRow, endRow) の行をまとめて削除する（useLargeRangeActions） */
   deleteRows: (startRow: number, endRow: number, col: number) => void;
+  /** 表の上に出す案内（上限を超えた挿入など） */
+  onNotice?: (message: string | null) => void;
 }
 
 /** 行のメニューを開いた位置（itemIdx は行の表示位置） */
@@ -74,6 +77,7 @@ export function useLargeTableEditing({
   pageRows,
   clearSelection,
   deleteRows,
+  onNotice,
 }: UseLargeTableEditingOptions) {
   const { focusedCell, setFocusedCell, focusRequestRef, select, selectAll, extendTo } = cursor;
   const [editing, setEditingState] = useState<EditingCell | null>(null);
@@ -247,14 +251,29 @@ export function useLargeTableEditing({
       select(rowCount === 0 ? { row: HEADER_ROW, col } : { row: Math.min(row, rowCount - 1), col });
       return;
     }
+    // 複数の行を選択していれば、通常モードと同じく選択した行数の空行を、選択の上・下に挿入する
     const where = action === "insertRowAbove" ? "above" : "below";
-    const op = insertRowOp(source, row, where, allocateHandle(), colCount());
+    const range = selectedRows(row);
+    const count = range ? range.endRow - range.startRow : 1;
+    const cells = count * colCount();
+    if (cells > MAX_RANGE_CELLS) {
+      onNotice?.(insertRowsLimitMessage(cells));
+      return;
+    }
+    const anchor = range ? (where === "above" ? range.startRow : range.endRow - 1) : row;
+    const handles = Array.from({ length: count }, () => allocateHandle());
+    const op = insertRowOp(source, anchor, where, handles, colCount());
     if (!op) {
       return;
     }
     apply([op]);
-    select({ row: where === "above" ? row : row + 1, col });
+    select({ row: where === "above" ? anchor : anchor + 1, col });
   };
+
+  /** メニューを開いた行を含む選択の行数（メニューの項目に出す。複数行の選択でなければ 1） */
+  const menuRow = rowMenu.contextMenuProps?.itemIdx;
+  const menuRange = menuRow === undefined ? null : selectedRows(menuRow);
+  const rowMenuCount = menuRange ? menuRange.endRow - menuRange.startRow : 1;
 
   const handleRowShortcut = (e: React.KeyboardEvent, cell: CellPosition) => {
     const action = ROW_SHORTCUTS[e.key.toLowerCase()];
@@ -396,6 +415,7 @@ export function useLargeTableEditing({
       ref: rowMenu.menuRef,
       select: selectRowMenu,
       close: closeRowMenu,
+      count: rowMenuCount,
     },
   };
 }
