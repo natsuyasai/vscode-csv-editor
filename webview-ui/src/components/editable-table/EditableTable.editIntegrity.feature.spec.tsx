@@ -155,7 +155,9 @@ for (const [name, value] of [
 
 const feature = await loadFeature("./EditableTable.editIntegrity.feature");
 
-describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachScenario }) => {
+describeFeature(
+  feature,
+  ({ Background, Scenario, ScenarioOutline, BeforeEachScenario, AfterEachScenario }) => {
   /** 操作の直前までの書き換え回数 */
   let commitCount = 0;
 
@@ -365,18 +367,72 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     });
   });
 
-  Scenario("切り取りはコピーしてから消す", ({ Given, When, Then, And }) => {
-    Given('1行目から2行目の "fruit" のセルを選択している', () => {
-      selectCells(1, 2, "fruit");
+  const clipMarkCount = () => document.querySelectorAll("[data-clip-mark]").length;
+
+  Scenario(
+    "切り取りはコピーだけをして、貼り付けたときに元のセルを消す",
+    ({ Given, When, Then, And }) => {
+      Given('1行目から2行目の "fruit" のセルを選択している', () => {
+        selectCells(1, 2, "fruit");
+      });
+      When("Ctrl+Xを押す", async () => {
+        await pressKey("x", { ctrlKey: true });
+      });
+      Then('クリップボードは "apple\\nbanana" になる', () => {
+        expect(recorder.clipboard.text).toBe("apple\nbanana");
+      });
+      And("表は書き換えられず、切り取った2セルに目印が付く", () => {
+        expect(recorder.commits).toHaveLength(commitCount);
+        expect(document.querySelectorAll('[data-clip-mark="cut"]')).toHaveLength(2);
+      });
+      When('2行目の "name" のセルを選択してCtrl+Vを押す', async () => {
+        selectCells(2, 2, "name");
+        await pressKey("v", { ctrlKey: true });
+      });
+      Then('表は "name,fruit / 1, / apple, / banana,cherry" になる', () => {
+        expect(currentTable()).toEqual(toTable("name,fruit / 1, / apple, / banana,cherry"));
+      });
+      And("目印は消える", () => {
+        expect(clipMarkCount()).toBe(0);
+      });
+    }
+  );
+
+  Scenario(
+    "切り取りの後にEscを押すと、貼り付けても元のセルは消えない",
+    ({ Given, When, Then }) => {
+      Given('1行目から2行目の "fruit" のセルを選択している', () => {
+        selectCells(1, 2, "fruit");
+      });
+      When("Ctrl+XとEscを押す", async () => {
+        await pressKey("x", { ctrlKey: true });
+        expect(clipMarkCount()).toBe(2);
+        await pressKey("Escape");
+      });
+      Then("目印は消える", () => {
+        expect(clipMarkCount()).toBe(0);
+      });
+      When('3行目の "name" のセルを選択してCtrl+Vを押す', async () => {
+        selectCells(3, 3, "name");
+        await pressKey("v", { ctrlKey: true });
+      });
+      Then('表は "name,fruit / 1,apple / 2,banana / apple,cherry / banana," になる', () => {
+        expect(currentTable()).toEqual(
+          toTable("name,fruit / 1,apple / 2,banana / apple,cherry / banana,")
+        );
+      });
+    }
+  );
+
+  ScenarioOutline("Ctrl+DとCtrl+Rは上・左のセルの値を写す", ({ Given, When, Then }, vars) => {
+    Given('2行目の "fruit" のセルを選択している', () => {
+      selectCells(2, 2, "fruit");
     });
-    When("Ctrl+Xを押す", async () => {
-      await pressKey("x", { ctrlKey: true });
+    When("<キー>を押す", async () => {
+      await pressKey(String(vars["キー"]) === "Ctrl+D" ? "d" : "r", { ctrlKey: true });
     });
-    Then('クリップボードは "apple\\nbanana" になる', () => {
-      expect(recorder.clipboard.text).toBe("apple\nbanana");
-    });
-    And('表は "name,fruit / 1, / 2, / 3,cherry" になる', () => {
-      expect(currentTable()).toEqual(toTable("name,fruit / 1, / 2, / 3,cherry"));
+    Then('表は "<表>" になる', () => {
+      expect(currentTable()).toEqual(toTable(String(vars["表"])));
     });
   });
 

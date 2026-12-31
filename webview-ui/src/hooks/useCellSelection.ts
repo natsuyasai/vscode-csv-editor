@@ -24,6 +24,12 @@ export interface NextViewSelection {
   rowIds?: readonly string[];
 }
 
+/** コピー・切り取りをした範囲の目印（行は表示位置） */
+export interface ClipMark {
+  kind: "copy" | "cut";
+  range: CellRange;
+}
+
 const singleSelection = (cell: CellPosition, request: NewSelection): GridSelection => ({
   anchor: cell,
   focus: cell,
@@ -66,6 +72,18 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     columnCount: 0,
   });
   const viewRowIdsRef = useRef<readonly string[]>([]);
+  // コピー・切り取りをした範囲。データか行の並びが変わったら無効にする（Excel と同じ）
+  const [clipSource, setClipSource] = useState<
+    (ClipMark & { text: string; data: TData[]; rowIds: readonly string[] }) | null
+  >(null);
+  const clipMark = useMemo<ClipMark | null>(
+    () =>
+      clipSource !== null && clipSource.data === data && clipSource.rowIds === view.rowIds
+        ? { kind: clipSource.kind, range: clipSource.range }
+        : null,
+    [clipSource, data, view.rowIds]
+  );
+  const cancelClipMark = useCallback(() => setClipSource(null), []);
 
   const selectionRange = useMemo(
     () => (selection === null ? null : rangeBetween(selection.anchor, selection.focus)),
@@ -352,8 +370,8 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     [selectionRange, toSelectionUpdates, writeCells]
   );
 
-  // 選択中のセルをクリップボードへ書き込む。書き込めた場合は true
-  const copySelection = useCallback(async (): Promise<boolean> => {
+  // 選択中のセルをクリップボードへ書き込み、その範囲に目印を付ける。書き込めた場合は true
+  const copySelection = useCallback(async (kind: ClipMark["kind"]): Promise<boolean> => {
     if (selectionRange === null) {
       return false;
     }
@@ -379,18 +397,24 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     // クリップボードにコピー
     try {
       await navigator.clipboard.writeText(text);
-      onNotice?.(`${String(rangeArea(selectionRange))} セルをコピーしました`);
+      setClipSource({ kind, range: selectionRange, text, data, rowIds: view.rowIds });
+      const count = String(rangeArea(selectionRange));
+      onNotice?.(
+        kind === "cut"
+          ? `${count} セルを切り取りました（貼り付けると移動します。Esc で取り消し）`
+          : `${count} セルをコピーしました`
+      );
       return true;
     } catch (err) {
       console.error("クリップボードへのコピーに失敗しました:", err);
       onNotice?.("コピーできませんでした");
       return false;
     }
-  }, [selectionRange, data, viewToDataIndex, onNotice]);
+  }, [selectionRange, data, view.rowIds, viewToDataIndex, onNotice]);
 
   // 選択中のセルをコピー
   const handleCopy = useCallback(async () => {
-    await copySelection();
+    await copySelection("copy");
   }, [copySelection]);
 
   // 選択中の全セルを1回の書き込みで空にする（選択は残す）
@@ -401,12 +425,48 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     writeCells(toSelectionUpdates(""));
   }, [selectionRange, toSelectionUpdates, writeCells]);
 
-  // 切り取り。コピーできた場合だけ空にする
+  // 切り取り。Excel と同じく、元のセルは貼り付けたときに空にする（貼り付けるまでは目印だけ）
   const handleCut = useCallback(async () => {
-    if (await copySelection()) {
-      clearSelectedValues();
-    }
-  }, [copySelection, clearSelectedValues]);
+    await copySelection("cut");
+  }, [copySelection]);
+
+  /**
+   * 選択範囲を、上（down）または左（right）の値で埋める（Excel の Ctrl+D / Ctrl+R）。
+   * 1行（1列）だけの選択ではすぐ上の行（左の列）の値を、複数行（複数列）では先頭の行（列）の値を写す
+   */
+  const fillFromNeighbor = useCallback(
+    (direction: "down" | "right") => {
+      if (selectionRange === null) {
+        return;
+      }
+      const { startRow, endRow, startCol, endCol } = selectionRange;
+      const valueAt = (row: number, col: number) => {
+        const dataRow = viewToDataIndex(row);
+        const value = dataRow === undefined ? undefined : data[dataRow]?.[`col${col}`];
+        return typeof value === "string" ? value : "";
+      };
+      const vertical = direction === "down";
+      const isSingle = vertical ? startRow === endRow : startCol === endCol;
+      const first = vertical ? startRow : startCol;
+      const source = isSingle ? first - 1 : first;
+      if (source < 0) {
+        return;
+      }
+      const updates: CellUpdate[] = [];
+      for (let row = vertical ? source + 1 : startRow; row <= endRow; row++) {
+        const dataRow = viewToDataIndex(row);
+        if (dataRow === undefined) continue;
+        for (let col = vertical ? startCol : source + 1; col <= endCol; col++) {
+          const value = vertical ? valueAt(source, col) : valueAt(row, source);
+          updates.push({ rowIdx: dataRow, colIdx: col, value });
+        }
+      }
+      if (updates.length > 0) {
+        writeCells(updates);
+      }
+    },
+    [selectionRange, data, viewToDataIndex, writeCells]
+  );
 
   // クリップボードからペースト
   const handlePaste = useCallback(async () => {
@@ -415,7 +475,8 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     }
 
     try {
-      const rows = parseTsv(await navigator.clipboard.readText());
+      const text = await navigator.clipboard.readText();
+      const rows = parseTsv(text);
       if (rows.length === 0) {
         onNotice?.("貼り付ける内容がありません");
         return;
@@ -448,6 +509,22 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
           }
         }
       }
+      // 切り取った内容の貼り付けなら、同じ書き込みで元のセル（貼り付け先と重ならないもの）を空にする
+      const cutRange =
+        clipMark?.kind === "cut" && clipSource?.text === text ? clipMark.range : null;
+      if (cutRange !== null) {
+        const written = new Set(cellUpdates.map((cell) => `${cell.rowIdx},${cell.colIdx}`));
+        for (let row = cutRange.startRow; row <= cutRange.endRow; row++) {
+          const dataRow = viewToDataIndex(row);
+          if (dataRow === undefined) continue;
+          for (let col = cutRange.startCol; col <= cutRange.endCol; col++) {
+            if (!written.has(`${dataRow},${col}`)) {
+              cellUpdates.push({ rowIdx: dataRow, colIdx: col, value: "" });
+            }
+          }
+        }
+        setClipSource(null);
+      }
       writeCells(cellUpdates, { expand: true });
 
       // 貼り付けた範囲を選択する
@@ -461,7 +538,16 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
       console.error("クリップボードからの読み取りに失敗しました:", err);
       onNotice?.("貼り付けできませんでした");
     }
-  }, [selectionRange, data, writeCells, viewToDataIndex, selectRange, onNotice]);
+  }, [
+    selectionRange,
+    data,
+    writeCells,
+    viewToDataIndex,
+    selectRange,
+    onNotice,
+    clipMark,
+    clipSource,
+  ]);
 
   // 選択をクリア
   const clearSelection = useCallback(() => {
@@ -494,6 +580,9 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     handleBulkEdit,
     handleCopy,
     handleCut,
+    clipMark,
+    cancelClipMark,
+    fillFromNeighbor,
     clearSelectedValues,
     handlePaste,
     clearSelection,

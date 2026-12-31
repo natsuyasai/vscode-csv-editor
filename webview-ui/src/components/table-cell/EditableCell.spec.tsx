@@ -294,6 +294,34 @@ describe("EditableCell", () => {
     expect(screen.getByLabelText("Auto fill handle")).toBeInTheDocument();
   });
 
+  it("フィルハンドルのダブルクリックは下へ埋める操作になり、セルの編集は始めない", () => {
+    const handleFillDoubleClick = vi.fn();
+    render(
+      <EditableCell
+        {...createMockProps({
+          table: {
+            options: {
+              meta: {
+                isCellSelected: (r: number, c: number) => r === 0 && c === 0,
+                fillHandleCell: { row: 0, col: 0 },
+                handleFillDoubleClick,
+              },
+            },
+            getRowModel: () => ({ rows: [{ index: 0 }] }),
+          } as never,
+        })}
+      />
+    );
+    const handle = screen.getByLabelText("Auto fill handle");
+
+    fireEvent.click(handle);
+    fireEvent.click(handle);
+    fireEvent.doubleClick(handle);
+
+    expect(handleFillDoubleClick).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
   it("should render with selected state", () => {
     const props = createMockProps({
       table: {

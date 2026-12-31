@@ -73,3 +73,28 @@
   cursor: crosshair;
   z-index: 10;
 }
+
+// コピー・切り取りをした範囲の外周の点線（Excel の「動く点線」に当たる目印）
+.clipMark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 0 dashed var(--vscode-focusBorder, #007acc);
+}
+
+.clipMarkTop::after {
+  border-top-width: 2px;
+}
+
+.clipMarkBottom::after {
+  border-bottom-width: 2px;
+}
+
+.clipMarkLeft::after {
+  border-left-width: 2px;
+}
+
+.clipMarkRight::after {
+  border-right-width: 2px;
+}

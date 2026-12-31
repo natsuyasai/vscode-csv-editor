@@ -96,6 +96,37 @@ export const useAutoFill = <TData extends Record<string, unknown>>(
     [isFilling, fillStartCell]
   );
 
+  /** 表示位置のセルの値（行が無ければ undefined） */
+  const valueAt = useCallback(
+    (row: number, col: number): string | undefined => {
+      const dataRow = viewToDataIndex(row);
+      if (dataRow === undefined || data[dataRow] === undefined) return undefined;
+      const value = data[dataRow][`col${col}`];
+      return typeof value === "string" ? value : "";
+    },
+    [data, viewToDataIndex]
+  );
+
+  /** source の値を、(row, col) まで続けて書き込む */
+  const fillTo = useCallback(
+    (source: CellRange, row: number, col: number) => {
+      const target = fillTarget(source, row, col);
+      if (!target) return;
+
+      const cells = buildFillCells(source, target, (r, c) => valueAt(r, c) ?? "");
+      // 範囲は表示位置で計算済み。書き込み先をデータ位置へ変換する
+      const dataCells = cells.flatMap((cell) => {
+        const dataRow = viewToDataIndex(cell.rowIdx);
+        return dataRow === undefined ? [] : [{ ...cell, rowIdx: dataRow }];
+      });
+      if (dataCells.length > 0 && updateCellsCallback) {
+        updateCellsCallback(dataCells);
+        onFilled?.(unionRange(source, target.range));
+      }
+    },
+    [valueAt, updateCellsCallback, viewToDataIndex, onFilled]
+  );
+
   /**
    * フィルハンドルのドラッグ終了
    */
@@ -106,32 +137,35 @@ export const useAutoFill = <TData extends Record<string, unknown>>(
     setFillEndCell(null);
 
     if (!isFilling || !sourceRange || !fillEndCell) return;
-    const target = fillTarget(sourceRange, fillEndCell.row, fillEndCell.col);
-    if (!target) return;
+    fillTo(sourceRange, fillEndCell.row, fillEndCell.col);
+  }, [isFilling, sourceRange, fillEndCell, fillTo]);
 
-    const cells = buildFillCells(sourceRange, target, (row, col) => {
-      const dataRow = viewToDataIndex(row);
-      const value = dataRow === undefined ? undefined : data[dataRow]?.[`col${col}`];
-      return typeof value === "string" ? value : "";
-    });
-    // 範囲は表示位置で計算済み。書き込み先をデータ位置へ変換する
-    const dataCells = cells.flatMap((cell) => {
-      const dataRow = viewToDataIndex(cell.rowIdx);
-      return dataRow === undefined ? [] : [{ ...cell, rowIdx: dataRow }];
-    });
-    if (dataCells.length > 0 && updateCellsCallback) {
-      updateCellsCallback(dataCells);
-      onFilled?.(unionRange(sourceRange, target.range));
-    }
-  }, [
-    isFilling,
-    sourceRange,
-    fillEndCell,
-    data,
-    updateCellsCallback,
-    viewToDataIndex,
-    onFilled,
-  ]);
+  /**
+   * フィルハンドルのダブルクリック（Excel と同じ）。
+   * 左の列（続きが無ければ右の列）の値が続いている行まで、下へ埋める
+   */
+  const handleFillDoubleClick = useCallback(
+    (row: number, col: number) => {
+      const source =
+        selectionRange && isInRange(selectionRange, row, col)
+          ? selectionRange
+          : { startRow: row, endRow: row, startCol: col, endCol: col };
+      /** 隣の列で、元の範囲のすぐ下から値が続いている最後の行（続きが無ければ元の範囲の最後の行） */
+      const lastFilledRow = (neighborCol: number) => {
+        let last = source.endRow;
+        while (neighborCol >= 0 && (valueAt(last + 1, neighborCol) ?? "") !== "") {
+          last++;
+        }
+        return last;
+      };
+      const byLeft = lastFilledRow(source.startCol - 1);
+      const endRow = byLeft > source.endRow ? byLeft : lastFilledRow(source.endCol + 1);
+      if (endRow > source.endRow) {
+        fillTo(source, endRow, source.endCol);
+      }
+    },
+    [selectionRange, valueAt, fillTo]
+  );
 
   /**
    * ドラッグ中の範囲（元の範囲と、これからフィルする範囲）に含まれるかチェック
@@ -157,6 +191,7 @@ export const useAutoFill = <TData extends Record<string, unknown>>(
     handleFillStart,
     handleFillMove,
     handleFillEnd,
+    handleFillDoubleClick,
     isInFillRange,
   };
 };

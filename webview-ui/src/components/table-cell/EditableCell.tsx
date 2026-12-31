@@ -1,6 +1,7 @@
 import { CellContext } from "@tanstack/react-table";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import type { AfterEditMove } from "@/hooks/useGridNavigation";
+import { isInRange } from "@/utilities/cellRange";
 import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
@@ -299,16 +300,31 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
     current: styles.cellSearchCurrent,
   }[searchHighlight ?? "none"];
 
+  // コピー・切り取りをした範囲の外周に点線の枠を出す
+  const clipMark = props.table.options.meta?.clipMark;
+  const isInClipMark =
+    clipMark !== null && clipMark !== undefined && isInRange(clipMark.range, rowIndex, columnIndex);
+  const clipMarkClassName = isInClipMark
+    ? [
+        styles.clipMark,
+        rowIndex === clipMark.range.startRow ? styles.clipMarkTop : "",
+        rowIndex === clipMark.range.endRow ? styles.clipMarkBottom : "",
+        columnIndex === clipMark.range.startCol ? styles.clipMarkLeft : "",
+        columnIndex === clipMark.range.endCol ? styles.clipMarkRight : "",
+      ].join(" ")
+    : "";
+
   // セルのクラス名を決定
   const cellClassName = `${styles.cell} ${
     isFillRange ? styles.cellFillRange : isSelected ? styles.cellSelected : styles.cellNormal
-  } ${searchClassName}`;
+  } ${searchClassName} ${clipMarkClassName}`;
 
   return (
     <div
       ref={cellRef}
       className={cellClassName}
       data-search-match={searchHighlight}
+      data-clip-mark={isInClipMark ? clipMark.kind : undefined}
       onClick={handleClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseEnter}
@@ -336,6 +352,13 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
           aria-label="Auto fill handle"
           tabIndex={-1}
           onMouseDown={handleFillHandleMouseDown}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => {
+            // セルのダブルクリック（編集の開始）にはしない
+            e.stopPropagation();
+            props.table.options.meta?.handleFillDoubleClick?.(rowIndex, columnIndex);
+          }}
+          title="ドラッグで続きを入力、ダブルクリックで隣の列の最後の行まで入力"
         />
       )}
     </div>

@@ -205,6 +205,9 @@ export const EditableTable: FC<EditableTableProps> = ({
     handleBulkEdit,
     handleCopy,
     handleCut,
+    clipMark,
+    cancelClipMark,
+    fillFromNeighbor,
     clearSelectedValues,
     handlePaste,
     clearSelection,
@@ -224,13 +227,14 @@ export const EditableTable: FC<EditableTableProps> = ({
   const [focusedColumnIndex, setFocusedColumnIndex] = useState<number | null>(null);
 
   // オートフィル機能。選択範囲全体を元にし、フィル後は広げた範囲を選択する
-  const { isFilling, handleFillStart, handleFillMove, handleFillEnd, isInFillRange } = useAutoFill(
-    data,
-    _updateCells,
-    viewToDataIndex,
-    selectionRange,
-    selectRange
-  );
+  const {
+    isFilling,
+    handleFillStart,
+    handleFillMove,
+    handleFillEnd,
+    handleFillDoubleClick,
+    isInFillRange,
+  } = useAutoFill(data, _updateCells, viewToDataIndex, selectionRange, selectRange);
 
   // 列の配置調整機能
   const {
@@ -576,10 +580,13 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleFillStart,
       handleFillMove,
       handleFillEnd,
+      handleFillDoubleClick,
       fillHandleCell: selectionRange && {
         row: selectionRange.endRow,
         col: selectionRange.endCol,
       },
+      // コピー・切り取りをした範囲（点線の枠で示す）
+      clipMark,
       // 行の高さ取得
       getRowHeight,
       // 行の表示位置取得
@@ -919,6 +926,30 @@ export const EditableTable: FC<EditableTableProps> = ({
         condition: isTableOperationTarget,
         handler: clearSelectedValues,
       },
+      // Ctrl/Cmd+D・Ctrl/Cmd+R: 上・左のセルの値で埋める（Excel と同じ）
+      {
+        key: "d",
+        mod: true,
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        condition: isTableOperationTarget,
+        handler: () => fillFromNeighbor("down"),
+      },
+      {
+        key: "r",
+        mod: true,
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        condition: isTableOperationTarget,
+        handler: () => fillFromNeighbor("right"),
+      },
+      // Esc: コピー・切り取りの目印を消す（切り取りは取り消される）。ほかの Esc の動作は止めない
+      {
+        key: "Escape",
+        ignoreWhenEditing: true,
+        condition: () => clipMark !== null,
+        handler: cancelClipMark,
+      },
       {
         key: "v",
         mod: true,
@@ -937,6 +968,9 @@ export const EditableTable: FC<EditableTableProps> = ({
       handleCopy,
       handleCut,
       clearSelectedValues,
+      fillFromNeighbor,
+      clipMark,
+      cancelClipMark,
       isTableOperationTarget,
       handlePaste,
       handleToggleFilters,

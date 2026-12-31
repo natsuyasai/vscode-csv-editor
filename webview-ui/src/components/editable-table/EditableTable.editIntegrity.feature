@@ -69,11 +69,32 @@
     ならば 表は "name,fruit / 1,apple / 2,banana / 3,cherry" になる
     かつ 元に戻すは使えない
 
-  シナリオ: 切り取りはコピーしてから消す
+  # 仕様変更: Excel と同じく、切り取った元のセルは貼り付けたときに空にする
+  シナリオ: 切り取りはコピーだけをして、貼り付けたときに元のセルを消す
     前提 1行目から2行目の "fruit" のセルを選択している
     もし Ctrl+Xを押す
     ならば クリップボードは "apple\nbanana" になる
-    かつ 表は "name,fruit / 1, / 2, / 3,cherry" になる
+    かつ 表は書き換えられず、切り取った2セルに目印が付く
+    もし 2行目の "name" のセルを選択してCtrl+Vを押す
+    ならば 表は "name,fruit / 1, / apple, / banana,cherry" になる
+    かつ 目印は消える
+
+  シナリオ: 切り取りの後にEscを押すと、貼り付けても元のセルは消えない
+    前提 1行目から2行目の "fruit" のセルを選択している
+    もし Ctrl+XとEscを押す
+    ならば 目印は消える
+    もし 3行目の "name" のセルを選択してCtrl+Vを押す
+    ならば 表は "name,fruit / 1,apple / 2,banana / apple,cherry / banana," になる
+
+  シナリオアウトライン: Ctrl+DとCtrl+Rは上・左のセルの値を写す
+    前提 2行目の "fruit" のセルを選択している
+    もし <キー>を押す
+    ならば 表は "<表>" になる
+
+    例:
+      | キー   | 表                                         |
+      | Ctrl+D | name,fruit / 1,apple / 2,apple / 3,cherry  |
+      | Ctrl+R | name,fruit / 1,apple / 2,2 / 3,cherry      |
 
   シナリオ: コピーに失敗した場合は切り取りで消さない
     前提 1行目から2行目の "fruit" のセルを選択している
