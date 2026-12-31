@@ -7,12 +7,14 @@ vi.mock("@vscode-elements/react-elements", () => ({
   VscodeContextMenu: ({
     data,
   }: {
-    data: Array<{ label: string; keybinding: string; value: string }>;
+    data: Array<{ label: string; keybinding: string; value: string; separator?: boolean }>;
   }) => (
     <ul>
-      {data.map((item) => (
-        <li key={item.value}>{`${item.value}:${item.label}:${item.keybinding}`}</li>
-      ))}
+      {data
+        .filter((item) => !item.separator)
+        .map((item) => (
+          <li key={item.value}>{`${item.value}:${item.label}:${item.keybinding}`}</li>
+        ))}
     </ul>
   ),
 }));
@@ -25,6 +27,14 @@ const props = {
   onClose: vi.fn(),
 };
 
+const clipboardItems = [
+  "cut:切り取り:Ctrl+X",
+  "copy:コピー:Ctrl+C",
+  "paste:貼り付け:Ctrl+V",
+  "clear:値をクリア:Delete",
+];
+
+// 区切り線は項目として数えない
 const renderedItems = () => screen.getAllByRole("listitem").map((item) => item.textContent);
 
 describe("右クリックメニューの項目", () => {
@@ -36,6 +46,7 @@ describe("右クリックメニューの項目", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
     render(<RowContextMenu {...props} />);
     expect(renderedItems()).toEqual([
+      ...clipboardItems,
       "deleteRow:行を削除:Ctrl+Shift+D",
       "insertRowAbove:上に行を挿入:Ctrl+Shift+I",
       "insertRowBelow:下に行を挿入:Ctrl+Shift+B",
@@ -46,6 +57,7 @@ describe("右クリックメニューの項目", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
     render(<HeaderCelContextMenu {...props} />);
     expect(renderedItems()).toEqual([
+      ...clipboardItems,
       "deleteHeaderCel:列を削除:Ctrl+Shift+D",
       "insertHeaderCelLeft:左に列を挿入:Ctrl+Shift+L",
       "insertHeaderCelRight:右に列を挿入:Ctrl+Shift+R",
@@ -56,6 +68,7 @@ describe("右クリックメニューの項目", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
     render(<RowContextMenu {...props} count={3} />);
     expect(renderedItems()).toEqual([
+      ...clipboardItems,
       "deleteRow:3行を削除:Ctrl+Shift+D",
       "insertRowAbove:上に3行を挿入:Ctrl+Shift+I",
       "insertRowBelow:下に3行を挿入:Ctrl+Shift+B",
@@ -66,6 +79,7 @@ describe("右クリックメニューの項目", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
     render(<HeaderCelContextMenu {...props} count={2} />);
     expect(renderedItems()).toEqual([
+      ...clipboardItems,
       "deleteHeaderCel:2列を削除:Ctrl+Shift+D",
       "insertHeaderCelLeft:左に2列を挿入:Ctrl+Shift+L",
       "insertHeaderCelRight:右に2列を挿入:Ctrl+Shift+R",
@@ -75,6 +89,22 @@ describe("右クリックメニューの項目", () => {
   it("macOS ではショートカットを Cmd 表記にする", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
     render(<RowContextMenu {...props} />);
-    expect(renderedItems()[0]).toBe("deleteRow:行を削除:Cmd+Shift+D");
+    expect(renderedItems().slice(0, 5)).toEqual([
+      "cut:切り取り:Cmd+X",
+      "copy:コピー:Cmd+C",
+      "paste:貼り付け:Cmd+V",
+      "clear:値をクリア:Delete",
+      "deleteRow:行を削除:Cmd+Shift+D",
+    ]);
+  });
+
+  it("セルから開いた行のメニューには、列の操作も出す", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    render(<RowContextMenu {...props} columnCount={2} />);
+    expect(renderedItems().slice(-3)).toEqual([
+      "insertColLeft:左に2列を挿入:Ctrl+Shift+L",
+      "insertColRight:右に2列を挿入:Ctrl+Shift+R",
+      "deleteCol:2列を削除:",
+    ]);
   });
 });

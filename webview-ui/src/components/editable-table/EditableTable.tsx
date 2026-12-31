@@ -373,6 +373,8 @@ export const EditableTable: FC<EditableTableProps> = ({
   );
   /** 右クリックした行(データ位置)・列 */
   const contextTargetRef = useRef(0);
+  /** 行のメニューをデータのセルから開いたか（列の操作も出す）。行番号から開いたら false */
+  const [isCellContextMenu, setIsCellContextMenu] = useState(false);
 
   // 右クリックした行・列が選択範囲の外なら、その行・列を選択し直してからメニューを開く
   const handleRowContextMenu = (dataRowIndex: number, top: number, left: number) => {
@@ -387,6 +389,7 @@ export const EditableTable: FC<EditableTableProps> = ({
       selectRows(viewRow, columnCount, false);
     }
     contextTargetRef.current = dataRowIndex;
+    setIsCellContextMenu(false);
     openRowContextMenu(dataRowIndex, top, left);
   };
   // データのセルの右クリック: 選択範囲の外ならそのセルを選択し直し、選択範囲の行を対象にメニューを開く
@@ -401,6 +404,7 @@ export const EditableTable: FC<EditableTableProps> = ({
       select({ row: viewRow, col });
     }
     contextTargetRef.current = dataRowIndex;
+    setIsCellContextMenu(true);
     openRowContextMenu(dataRowIndex, top, left);
   };
   const handleColumnContextMenu = (col: number, top: number, left: number) => {
@@ -763,6 +767,61 @@ export const EditableTable: FC<EditableTableProps> = ({
     void handlePaste().then(refocusActive);
   }, [handlePaste, refocusActive]);
 
+  /**
+   * 右クリックメニューの項目のうち、行・列のどちらのメニューにも共通するもの
+   * （切り取り・コピー・貼り付け・値のクリアと、セルのメニューからの列の操作）。処理したら true
+   */
+  const handleCommonMenuSelect = (value: string): boolean => {
+    switch (value) {
+      case "cut":
+        void handleCut().then(refocusActive);
+        return true;
+      case "copy":
+        handleCopyWrapper();
+        return true;
+      case "paste":
+        handlePasteWrapper();
+        return true;
+      case "clear":
+        clearSelectedValues();
+        return true;
+      case "insertColLeft":
+        insertColumnsBySelection("left");
+        return true;
+      case "insertColRight":
+        insertColumnsBySelection("right");
+        return true;
+      case "deleteCol":
+        deleteSelectedColumns();
+        return true;
+      default:
+        return false;
+    }
+  };
+  const selectRowMenuItem = (value: string) => {
+    if (handleCommonMenuSelect(value)) {
+      handleCloseRowContextMenu();
+    } else {
+      handleSelectRowContextMenu(value);
+    }
+  };
+  const selectColumnMenuItem = (value: string) => {
+    if (handleCommonMenuSelect(value)) {
+      handleCloseColumnContextMenu();
+    } else {
+      handleSelectColumnContextMenu(value);
+    }
+  };
+
+  // Ctrl/Cmd + +: 列を選択していれば左に列を、それ以外は選択範囲の上に行を挿入する（Excel と同じ）
+  const handleShortcutInsert = useCallback(() => {
+    if (isColumnSelection && !isRowSelection) {
+      insertColumnsBySelection("left");
+    } else {
+      insertRowsBySelection("above");
+    }
+  }, [isColumnSelection, isRowSelection, insertColumnsBySelection, insertRowsBySelection]);
+
   // コンテキストメニュー外クリック時にメニューを閉じる
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -863,6 +922,24 @@ export const EditableTable: FC<EditableTableProps> = ({
         key: "d",
         mod: true,
         shift: true,
+        ignoreWhenEditing: true,
+        preventDefault: true,
+        handler: handleShortcutDelete,
+      },
+      // Ctrl/Cmd + +（Shift 付き・テンキー・= のどれでも）で挿入、Ctrl/Cmd + - で削除（Excel と同じ）
+      ...(["+", "="] as const).flatMap((key) =>
+        [true, false].map((shift) => ({
+          key,
+          mod: true,
+          shift,
+          ignoreWhenEditing: true,
+          preventDefault: true,
+          handler: handleShortcutInsert,
+        }))
+      ),
+      {
+        key: "-",
+        mod: true,
         ignoreWhenEditing: true,
         preventDefault: true,
         handler: handleShortcutDelete,
@@ -975,6 +1052,7 @@ export const EditableTable: FC<EditableTableProps> = ({
       handlePaste,
       handleToggleFilters,
       handleShortcutDelete,
+      handleShortcutInsert,
       insertRowsBySelection,
       insertColumnsBySelection,
     ]
@@ -1280,10 +1358,16 @@ export const EditableTable: FC<EditableTableProps> = ({
               isContextMenuOpen: isRowContextMenuOpen,
               // 右クリックした行は選択範囲に含まれるため、対象は選択している行数
               count: selectionRange ? selectionRange.endRow - selectionRange.startRow + 1 : 1,
+              // セルから開いたメニューには、選択している列への操作も出す
+              columnCount: isCellContextMenu
+                ? selectionRange
+                  ? selectionRange.endCol - selectionRange.startCol + 1
+                  : 1
+                : undefined,
               menuRef: rowContextMenuRef,
               contextMenuProps: rowContextMenuProps,
               className: "",
-              onSelect: handleSelectRowContextMenu,
+              onSelect: selectRowMenuItem,
               onClose: handleCloseRowContextMenu,
             }}
             isHeaderContextMenuOpen={isColumnContextMenuOpen}
@@ -1293,7 +1377,7 @@ export const EditableTable: FC<EditableTableProps> = ({
               menuRef: columnContextMenuRef,
               contextMenuProps: columnContextMenuProps,
               className: "",
-              onSelect: handleSelectColumnContextMenu,
+              onSelect: selectColumnMenuItem,
               onClose: handleCloseColumnContextMenu,
             }}
           />

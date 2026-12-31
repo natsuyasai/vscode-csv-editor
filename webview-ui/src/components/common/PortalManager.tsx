@@ -11,6 +11,8 @@ interface ContextMenuProps {
 }
 
 interface RowContextMenuComponentProps {
+  /** セルから開いたときの対象の列数（列の操作を出す） */
+  columnCount?: number;
   /** 対象の行数 */
   count?: number;
   isContextMenuOpen: boolean;
