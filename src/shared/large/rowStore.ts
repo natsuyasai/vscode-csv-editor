@@ -323,7 +323,7 @@ export class RowStore {
       case "clearHeader":
         return this.clearHeader();
       case "insertRows":
-        return this.insertRows(op.beforeHandle, op.handles, op.rows);
+        return this.insertRows(op);
       case "deleteRows":
         return this.deleteRows(op.handles);
       case "restoreRows":
@@ -378,7 +378,12 @@ export class RowStore {
     return previous ? { type: "setHeader", header: previous } : { type: "clearHeader" };
   }
 
-  private insertRows(beforeHandle: number | null, handles: number[], rows: string[][]): RowStoreOp {
+  private insertRows({
+    beforeHandle,
+    afterHandle,
+    handles,
+    rows,
+  }: Extract<LargeOp, { type: "insertRows" }>): RowStoreOp {
     if (handles.length !== rows.length) {
       throw new RowStoreError("insertRows: handles and rows differ in length");
     }
@@ -389,7 +394,15 @@ export class RowStore {
       }
       seen.add(h);
     }
-    const index = this.insertionIndex(beforeHandle, "insertRows");
+    let index: number;
+    if (afterHandle === undefined) {
+      index = this.insertionIndex(beforeHandle, "insertRows");
+    } else {
+      index = this.indexOfHandle(afterHandle) + 1;
+      if (index === 0) {
+        throw new RowStoreError(`insertRows: no such afterHandle: ${String(afterHandle)}`);
+      }
+    }
     this.splice(index, 0, [...handles]);
     handles.forEach((h, i) => this.edits.set(h, [...rows[i]]));
     return { type: "deleteRows", handles: [...handles] };
