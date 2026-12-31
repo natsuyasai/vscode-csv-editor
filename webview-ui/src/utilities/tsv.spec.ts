@@ -59,6 +59,17 @@ describe("parseTsv", () => {
     expect(parseTsv('"1\n2"\t"a\tb"\t"x""y"')).toEqual([["1\n2", "a\tb", 'x"y']]);
   });
 
+  test("セルの途中のダブルクォートは文字として読む", () => {
+    expect(parseTsv('5" disk\tabc\nsay "hi"\tx')).toEqual([
+      ['5" disk', "abc"],
+      ['say "hi"', "x"],
+    ]);
+  });
+
+  test("閉じたクォートの後ろのダブルクォートも文字として読む", () => {
+    expect(parseTsv('"a"b"c\td')).toEqual([['ab"c', "d"]]);
+  });
+
   test("空文字は行なし", () => {
     expect(parseTsv("")).toEqual([]);
   });
