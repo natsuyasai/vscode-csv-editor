@@ -385,6 +385,20 @@ export const EditableTable: FC<EditableTableProps> = ({
     contextTargetRef.current = dataRowIndex;
     openRowContextMenu(dataRowIndex, top, left);
   };
+  // データのセルの右クリック: 選択範囲の外ならそのセルを選択し直し、選択範囲の行を対象にメニューを開く
+  const handleDataCellContextMenu = (
+    dataRowIndex: number,
+    viewRow: number,
+    col: number,
+    top: number,
+    left: number
+  ) => {
+    if (!isCellSelected(viewRow, col)) {
+      select({ row: viewRow, col });
+    }
+    contextTargetRef.current = dataRowIndex;
+    openRowContextMenu(dataRowIndex, top, left);
+  };
   const handleColumnContextMenu = (col: number, top: number, left: number) => {
     if (!isColumnInSelection(col) || (isRowSelection && !isColumnSelection)) {
       selectColumn(col, false);
@@ -1152,12 +1166,26 @@ export const EditableTable: FC<EditableTableProps> = ({
                         const alignment = colIndex >= 0 ? getColumnAlignment(colIndex) : undefined;
                         const isRowIndexCell = cell.column.id === ROW_IDX_KEY;
 
-                        const handleCellContextMenu = isRowIndexCell
-                          ? (e: React.MouseEvent) => {
-                              e.preventDefault();
-                              handleRowContextMenu(row.index, e.clientY, e.clientX);
-                            }
-                          : undefined;
+                        // 行番号でもデータのセルでも、右クリックで行のメニューを開く（大容量モードと同じ）
+                        const handleCellContextMenu = (e: React.MouseEvent) => {
+                          if (isRowIndexCell) {
+                            e.preventDefault();
+                            handleRowContextMenu(row.index, e.clientY, e.clientX);
+                            return;
+                          }
+                          // 編集中の入力欄では、標準のメニュー（コピー・貼り付けなど）を残す
+                          if (e.target instanceof HTMLTextAreaElement) {
+                            return;
+                          }
+                          e.preventDefault();
+                          handleDataCellContextMenu(
+                            row.index,
+                            virtualRow.index,
+                            colIndex,
+                            e.clientY,
+                            e.clientX
+                          );
+                        };
 
                         return (
                           <td

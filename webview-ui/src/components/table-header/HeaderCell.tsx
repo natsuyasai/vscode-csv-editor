@@ -138,6 +138,8 @@ export const HeaderCell: FC<HeaderCellProps> = ({
       e.preventDefault();
       finishEditing();
     } else if (e.key === "Escape") {
+      // 取り消しに使った Escape で、検索欄まで閉じないようにする
+      e.preventDefault();
       cancelEditing();
     } else if (e.key === "Tab") {
       e.preventDefault();

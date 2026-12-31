@@ -466,6 +466,32 @@ describe("EditableTable ツールバーの行・列の削除", () => {
   });
 });
 
+describe("EditableTable セルの右クリック", () => {
+  it("選択の外のセルを右クリックすると、そのセルを選択して行のメニューを開く対象にする", () => {
+    const { setCSVArray } = setup();
+    fireEvent.contextMenu(cellOf("b", 1).closest("td")!);
+    fireEvent.click(screen.getByText("ctx delete"));
+    expect(setCSVArray).toHaveBeenLastCalledWith([
+      ["name", "num"],
+      ["a", "3"],
+      ["c", "2"],
+    ]);
+  });
+
+  it("選択範囲の中のセルを右クリックすると、選択している行すべてが対象になる", () => {
+    const { setCSVArray } = setup();
+    fireEvent.mouseDown(cellOf("a", 0));
+    fireEvent.mouseEnter(cellOf("b", 1));
+    fireEvent.mouseUp(cellOf("b", 1));
+    fireEvent.contextMenu(cellOf("b", 0).closest("td")!);
+    fireEvent.click(screen.getByText("ctx delete"));
+    expect(setCSVArray).toHaveBeenLastCalledWith([
+      ["name", "num"],
+      ["c", "2"],
+    ]);
+  });
+});
+
 describe("EditableTable フィルター入力欄", () => {
   it("入力欄には、どの列のフィルターかが分かる名前が付く", () => {
     setup(filterCsv);
