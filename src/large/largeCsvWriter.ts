@@ -95,7 +95,9 @@ export async function writeLargeCsv(options: WriteLargeCsvOptions): Promise<Writ
   if (!index.completed) {
     throw new Error("行インデックスの作成が終わっていないため保存できません");
   }
-  const targetPath = path.resolve(options.targetPath);
+  // 書き出し先がシンボリックリンクなら、リンクではなくリンク先の実体を置き換える
+  // （リンクのパスへ rename すると、リンクが通常のファイルに変わり、リンク先は古い内容のまま残る）
+  const targetPath = await resolveTargetPath(options.targetPath);
   const tempPath = path.join(
     path.dirname(targetPath),
     `.${path.basename(targetPath)}.${randomBytes(6).toString("hex")}.tmp`
@@ -129,6 +131,17 @@ export async function writeLargeCsv(options: WriteLargeCsvOptions): Promise<Writ
     if (tempCreated) {
       await fs.promises.rm(tempPath, { force: true }).catch(() => {});
     }
+  }
+}
+
+/** 書き出し先の実体のパス（まだ無いファイルは、絶対パスにするだけ） */
+async function resolveTargetPath(targetPath: string): Promise<string> {
+  const resolved = path.resolve(targetPath);
+  try {
+    return await fs.promises.realpath(resolved);
+  } catch {
+    // 書き出し先がまだ無い（別名で保存）、または調べられない。そのままのパスへ書き出す
+    return resolved;
   }
 }
 
