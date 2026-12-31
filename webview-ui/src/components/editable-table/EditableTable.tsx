@@ -1040,10 +1040,11 @@ export const EditableTable: FC<EditableTableProps> = ({
           onAlignmentChange={handleAlignmentChange}
           onInsertRow={addRows}
           onDeleteRow={deleteSelectedRows}
-          isRowSelected={isRowSelection}
+          // セルだけの選択でも、ショートカット（Ctrl+Shift+D）と同じく選択範囲の行・列を削除できる
+          isRowSelected={selectionRange !== null && !(isColumnSelection && !isRowSelection)}
           onInsertColumn={addColumns}
           onDeleteColumn={deleteSelectedColumns}
-          isColumnSelected={isColumnSelection}
+          isColumnSelected={selectionRange !== null && !(isRowSelection && !isColumnSelection)}
           onBulkEdit={openBulkEdit}
           onClearSelection={clearSelection}
           onCopy={handleCopyWrapper}

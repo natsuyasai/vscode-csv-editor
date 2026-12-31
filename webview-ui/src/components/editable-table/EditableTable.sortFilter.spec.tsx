@@ -16,6 +16,8 @@ type HeaderProps = {
   onCopy?: () => void;
   onPaste?: () => void;
   onToggleFilters?: () => void;
+  isRowSelected?: boolean;
+  isColumnSelected?: boolean;
 };
 type PortalProps = {
   searchProps: { onSearch: (t: string) => void; onNext: () => void };
@@ -33,6 +35,7 @@ vi.mock("../header/Header", () => ({
       <button onClick={p.onCopy}>copy</button>
       <button onClick={p.onPaste}>paste</button>
       <button onClick={p.onToggleFilters}>toggle filters</button>
+      <span data-testid="can-delete">{`row:${String(p.isRowSelected)} column:${String(p.isColumnSelected)}`}</span>
     </div>
   ),
 }));
@@ -433,6 +436,33 @@ describe("EditableTable コピー・貼り付けの結果の表示", () => {
     selectNameOf("a", "a");
     fireEvent.click(screen.getByText("paste"));
     expect(await screen.findByRole("status")).toHaveTextContent("貼り付ける内容がありません");
+  });
+});
+
+describe("EditableTable ツールバーの行・列の削除", () => {
+  const canDelete = () => screen.getByTestId("can-delete").textContent;
+
+  it("何も選択していなければ、行も列も削除できない", () => {
+    setup();
+    expect(canDelete()).toBe("row:false column:false");
+  });
+
+  it("セルを選択していれば、ショートカットと同じくその行・列を削除できる", () => {
+    setup();
+    fireEvent.mouseDown(cellOf("b", 0));
+    fireEvent.mouseUp(cellOf("b", 0));
+    expect(canDelete()).toBe("row:true column:true");
+  });
+
+  it("列全体を選択しているときは列だけ、行全体のときは行だけを削除できる", () => {
+    setup();
+    const header = screen.getByText("num").closest<HTMLElement>("[tabindex]")!;
+    fireEvent.focus(header);
+    fireEvent.click(header);
+    expect(canDelete()).toBe("row:false column:true");
+
+    fireEvent.click(rowIndexCellOf("a"));
+    expect(canDelete()).toBe("row:true column:false");
   });
 });
 
