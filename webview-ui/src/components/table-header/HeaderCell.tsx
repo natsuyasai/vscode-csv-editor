@@ -20,7 +20,6 @@ interface HeaderCellProps {
   focusedColumnIndex: number | null;
   editingHeaderIndex: number | null;
   editingHeaderValue: string;
-  updateCol: (columnIndex: number, value: string) => void;
   startEditing: (columnIndex: number, value: string) => void;
   finishEditing: () => void;
   cancelEditing: () => void;
@@ -56,7 +55,6 @@ export const HeaderCell: FC<HeaderCellProps> = ({
   focusedColumnIndex,
   editingHeaderIndex,
   editingHeaderValue,
-  updateCol,
   startEditing,
   finishEditing,
   cancelEditing,
@@ -94,8 +92,7 @@ export const HeaderCell: FC<HeaderCellProps> = ({
     // 編集モードでない場合の処理
     // Delete は列名ではなく選択中のセルを消すため、表のショートカットに任せる
     if (e.key === "Backspace") {
-      // ヘッダーの値を削除して編集モードに移行
-      updateCol(columnIndex, "");
+      // 空の値で編集モードに移行する（列名は確定するまで書き換えない。Escape で元に戻せる）
       startEditing(columnIndex, "");
     } else if (isImeInputStart(e)) {
       // IME入力開始: preventDefaultせず空値で編集を開始し、IMEの変換をtextareaへ引き継ぐ

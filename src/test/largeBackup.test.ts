@@ -574,6 +574,21 @@ suite("大容量モードの未保存変更とファイルの外部変更", func
     assert.strictEqual(readText(uri), csvWithRows(6, "x").replace("x1,v1", "r1,編集"));
   });
 
+  test("外部で変更されたファイルは読み直すまで保存できない", async () => {
+    const uri = writeFile("external-save.csv", csvWithRows(5));
+    // 外部変更への反応（選択の提示・読み直し）より先に保存が走る場合を再現する
+    const editor = await openHarness(uri, { extra: { externalChangeDelayMs: 60000 } });
+    await editor.apply([{ type: "setRow", handle: 2, row: ["r1", "編集"] }]);
+
+    const external = csvWithRows(8, "x");
+    writeFile("external-save.csv", external);
+
+    await assert.rejects(editor.save(), /変更されているため保存できません/);
+    assert.strictEqual(readText(uri), external, "ほかのアプリが書いた内容は上書きされない");
+    assert.strictEqual(editor.document.isDirty, true, "編集内容は残る");
+    assert.strictEqual(editor.picker.calls.length, 0);
+  });
+
   test("外部変更で読み直した後は、読み直しより前の編集を元に戻せないことが知らされる", async () => {
     const uri = writeFile("external-undo.csv", csvWithRows(5));
     const infos: string[] = [];

@@ -81,6 +81,67 @@ const widthOf = (td: HTMLElement) => td.style.width;
 const press = (key: string) =>
   fireEvent.keyDown(document.body, { key, shiftKey: true, ctrlKey: true });
 
+const columnValues = (colIdx: number) =>
+  dataRows().map(
+    (tr) =>
+      tr.querySelector<HTMLElement>(`td[data-col-index="${colIdx}"] > div[role="button"]`)
+        ?.textContent
+  );
+// 列見出しはフォーカス→クリック(選択)→Enter でソートされる
+const sortBy = (text: string) => {
+  selectHeader(text);
+  fireEvent.keyDown(headerOf(text), { key: "Enter" });
+};
+
+describe("EditableTable 列見出しの Backspace", () => {
+  it("Backspace で編集を始めて Escape で取り消すと、列名は元のまま残る", () => {
+    render(<Wrapper />);
+    selectHeader("name");
+    fireEvent.keyDown(headerOf("name"), { key: "Backspace" });
+
+    const textarea = document.querySelector<HTMLTextAreaElement>("thead textarea")!;
+    expect(textarea.value).toBe("");
+    fireEvent.keyDown(textarea, { key: "Escape" });
+
+    expect(screen.getByText("name")).toBeTruthy();
+  });
+});
+
+describe("EditableTable ソートの追従", () => {
+  it("左に列を挿入しても、ソートは同じ列に付いたままになる", () => {
+    render(<Wrapper />);
+    sortBy("num");
+    expect(columnValues(0)).toEqual(["b", "c", "a"]);
+
+    selectHeader("name");
+    fireEvent.click(screen.getByText("insert-column")); // name の左に挿入
+
+    expect(columnValues(1)).toEqual(["b", "c", "a"]); // num の昇順のまま
+    expect(columnValues(2)).toEqual(["1", "2", "3"]);
+  });
+
+  it("左の列を削除しても、ソートは同じ列に付いたままになる", () => {
+    render(<Wrapper />);
+    sortBy("num");
+
+    selectHeader("name");
+    press("D"); // 列削除
+
+    expect(columnValues(0)).toEqual(["1", "2", "3"]);
+  });
+
+  it("ソートしている列を削除すると、ソートは解除される", () => {
+    render(<Wrapper />);
+    sortBy("num");
+    expect(columnValues(0)).toEqual(["b", "c", "a"]);
+
+    selectHeader("num");
+    press("D"); // 列削除
+
+    expect(columnValues(0)).toEqual(["a", "b", "c"]);
+  });
+});
+
 describe("EditableTable 設定の追従 (#86)", () => {
   it("列幅: 左に列を挿入しても、広げた列の幅がその列に付いたままになる", () => {
     render(<Wrapper />);

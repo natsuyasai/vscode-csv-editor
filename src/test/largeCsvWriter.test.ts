@@ -341,6 +341,21 @@ suite("LargeCsvWriter（大容量CSVの保存）", () => {
       assert.strictEqual(fs.readFileSync(target, "utf8"), "h\na\n");
     });
 
+    if (process.platform !== "win32") {
+      test("シンボリックリンクへ保存すると、リンクは残り、リンク先の実体が書き換わる", async () => {
+        const real = writeFile("real.csv", "h\na\n");
+        const link = path.join(tempDir, "link.csv");
+        fs.symlinkSync(real, link);
+        const opened = await open(link, "utf-8");
+
+        await save(opened, [original(0, 2), row("b")]);
+
+        assert.strictEqual(fs.lstatSync(link).isSymbolicLink(), true, "リンクのまま残る");
+        assert.strictEqual(fs.readFileSync(real, "utf8"), "h\na\nb\n");
+        assert.deepStrictEqual(listDir(), ["link.csv", "real.csv"], "一時ファイルが残らない");
+      });
+    }
+
     test("非同期の区間列も受け付ける", async () => {
       const opened = await openText("src.csv", "h\na\n", "utf-8");
       async function* segments(): AsyncGenerator<WriteSegment> {

@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { getWebviewHtml } from "../editor/webviewContent";
+import { getWebviewHtml, getWebviewOptions } from "../editor/webviewContent";
 import type { LargeOp } from "../message/largeMessages";
 import { logWarning } from "../util/logger";
 
@@ -348,7 +348,7 @@ export class LargeCsvEditorProvider implements vscode.CustomEditorProvider<Large
       webviewPanel.dispose();
       return;
     }
-    webviewPanel.webview.options = { enableScripts: true };
+    webviewPanel.webview.options = getWebviewOptions(this.extensionUri);
     webviewPanel.webview.html = getWebviewHtml(webviewPanel.webview, this.extensionUri);
     const webview = this.options.wrapWebview?.(webviewPanel.webview) ?? webviewPanel.webview;
     const session = new LargeEditorSession(document, webview, {

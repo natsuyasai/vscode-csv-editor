@@ -340,6 +340,22 @@ export const LastRowReachableWithFilterRow: Story = {
   },
 };
 
+export const DismissError: Story = {
+  name: "エラーの表示を閉じる",
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitForFirstRows(canvasElement);
+
+    ext().error("保存したためソートを取り消しました");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "保存したためソートを取り消しました"
+    );
+
+    await userEvent.click(canvas.getByRole("button", { name: "エラーを閉じる" }));
+    await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+  },
+};
+
 export const IndexingDisablesQuery: Story = {
   name: "インデックス作成中は検索・ソート・フィルタを使えない",
   args: { indexing: true },

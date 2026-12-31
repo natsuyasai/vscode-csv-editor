@@ -38,7 +38,9 @@ import { useRowsKeptByFilter } from "@/hooks/useRowsKeptByFilter";
 import { useTableSearch } from "@/hooks/useTableSearch";
 import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
+import { remapColumnIds } from "@/utilities/columnIdRemap";
 import type { CellPosition } from "@/utilities/gridSelection";
+import { remapOnMove, shiftOnDelete, shiftOnInsert } from "@/utilities/indexKeyRemap";
 import { isOutsideTableNavigation } from "@/utilities/keyboardTarget";
 import { rowIndexWidth } from "@/utilities/rowIndexWidth";
 import { PortalManager } from "../common/PortalManager";
@@ -226,19 +228,29 @@ export const EditableTable: FC<EditableTableProps> = ({
   const dataRowCount = isIgnoreHeaderRow ? csvArray.length : Math.max(csvArray.length - 1, 0);
   const columnCount = csvArray[0]?.length ?? 0;
 
+  // ソートと列フィルターは列ID（col + 列インデックス）で持つため、同じ列に付いたままになるよう付け替える
+  const remapSortAndFilters = useCallback(
+    (remap: (keys: Map<number, true>) => Map<number, true>) => {
+      setSorting((prev) => remapColumnIds(prev, remap) as SortingState);
+      setColumnFilters((prev) => remapColumnIds(prev, remap) as ColumnFiltersState);
+    },
+    []
+  );
   const insertColumnSettings = useCallback(
     (index: number) => {
       onColumnInserted(index);
       onAlignmentColumnInserted(index);
+      remapSortAndFilters((keys) => shiftOnInsert(keys, index));
     },
-    [onColumnInserted, onAlignmentColumnInserted]
+    [onColumnInserted, onAlignmentColumnInserted, remapSortAndFilters]
   );
   const deleteColumnSettings = useCallback(
     (index: number) => {
       onColumnDeleted(index);
       onAlignmentColumnDeleted(index);
+      remapSortAndFilters((keys) => shiftOnDelete(keys, index));
     },
-    [onColumnDeleted, onAlignmentColumnDeleted]
+    [onColumnDeleted, onAlignmentColumnDeleted, remapSortAndFilters]
   );
 
   // 選択範囲に対する行・列の挿入と削除
@@ -288,9 +300,10 @@ export const EditableTable: FC<EditableTableProps> = ({
       if (isValid) {
         onColumnMoved(from, to);
         onAlignmentColumnMoved(from, to);
+        remapSortAndFilters((keys) => remapOnMove(keys, from, to));
       }
     },
-    [_moveColumnsRaw, onColumnMoved, onAlignmentColumnMoved, columnCount]
+    [_moveColumnsRaw, onColumnMoved, onAlignmentColumnMoved, remapSortAndFilters, columnCount]
   );
 
   // ヘッダー行の無視を切り替えると、データ行の位置が1つずれる（ヘッダー行がデータ行の先頭になる/ならなくなる）
@@ -1038,7 +1051,6 @@ export const EditableTable: FC<EditableTableProps> = ({
                         focusedColumnIndex={focusedColumnIndex}
                         editingHeaderIndex={editingHeaderIndex}
                         editingHeaderValue={editingHeaderValue}
-                        updateCol={_updateCol}
                         startEditing={startEditing}
                         finishEditing={finishEditing}
                         cancelEditing={cancelEditing}
