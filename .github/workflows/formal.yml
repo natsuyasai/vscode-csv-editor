@@ -1,0 +1,57 @@
+name: Formal models
+
+# formal/ のモデル（Quint・Alloy）の検査。使い方は formal/README.md
+on:
+  push:
+    paths:
+      - "formal/**"
+      - ".github/workflows/formal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quint:
+    name: Quint (${{ matrix.model }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [normalSync, columnHistory, largeRowEdit, largeDocument, tabEnter]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - name: Install Quint
+        run: pnpm add --dir "$RUNNER_TEMP/quint" --ignore-workspace @informalsystems/quint@0.35.1
+
+      - name: Check all reachable states with TLC
+        env:
+          MODEL: ${{ matrix.model }}
+          JOBS: "1"
+        run: QUINT="$RUNNER_TEMP/quint/node_modules/.bin/quint" node formal/run.mjs quint tlc
+
+  alloy:
+    name: Alloy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - name: Download Alloy
+        run: |
+          curl -fsSL --retry 5 --retry-delay 20 --retry-all-errors -o "$RUNNER_TEMP/alloy.jar" \
+            https://repo1.maven.org/maven2/org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar
+          echo "6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d  $RUNNER_TEMP/alloy.jar" | sha256sum -c
+
+      - name: Check all cases within the scope
+        run: ALLOY_JAR="$RUNNER_TEMP/alloy.jar" node formal/run.mjs alloy
