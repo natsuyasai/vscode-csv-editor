@@ -10,7 +10,8 @@ const setup = (clipboardText: string) => {
   const calls: Array<{ cells: Update[]; expand: boolean | undefined }> = [];
   Object.assign(navigator, {
     clipboard: {
-      readText: () => Promise.resolve(clipboardText),
+      // コピー・切り取りをした後は、その内容がクリップボードにある
+      readText: () => Promise.resolve(writes.at(-1) ?? clipboardText),
       writeText: (text: string) => {
         writes.push(text);
         return Promise.resolve();
@@ -150,14 +151,85 @@ describe("useCellSelection 削除と切り取り", () => {
     expect(result.current.selectedCount).toBe(4);
   });
 
-  it("切り取りはコピーしてから空にする", async () => {
-    const { result, writes, select, written } = setup("");
+  it("切り取りはコピーだけをして、貼り付けるまで元のセルを消さない", async () => {
+    const { result, writes, calls, select } = setup("");
     select([0, 0], [1, 0]);
 
     await act(() => result.current.handleCut());
 
     expect(writes).toEqual(["a0\na1"]);
-    expect(written()).toEqual(["0,0=", "1,0="]);
+    expect(calls).toHaveLength(0);
+    expect(result.current.clipMark).toEqual({
+      kind: "cut",
+      range: { startRow: 0, endRow: 1, startCol: 0, endCol: 0 },
+    });
+  });
+
+  it("切り取った後に貼り付けると、1回の書き込みで貼り付け先に入れて元のセルを空にする", async () => {
+    const { result, calls, select, paste, written } = setup("");
+    select([0, 0], [1, 0]);
+    await act(() => result.current.handleCut());
+    select([2, 1]);
+
+    await paste();
+
+    expect(calls).toHaveLength(1);
+    expect(written()).toEqual(["2,1=a0", "3,1=a1", "0,0=", "1,0="]);
+    expect(result.current.clipMark).toBeNull();
+  });
+
+  it("貼り付け先と重なる元のセルは空にしない", async () => {
+    const { result, select, paste, written } = setup("");
+    select([0, 0], [1, 0]);
+    await act(() => result.current.handleCut());
+    select([1, 0]);
+
+    await paste();
+
+    expect(written()).toEqual(["1,0=a0", "2,0=a1", "0,0="]);
+  });
+
+  it("切り取りの後にクリップボードの内容が変わっていたら、元のセルは空にしない", async () => {
+    const { result, writes, select, paste, written } = setup("");
+    select([0, 0], [1, 0]);
+    await act(() => result.current.handleCut());
+    writes.push("other");
+    select([2, 1]);
+
+    await paste();
+
+    expect(written()).toEqual(["2,1=other"]);
+  });
+
+  it("切り取りを取り消すと、貼り付けても元のセルは空にしない", async () => {
+    const { result, select, paste, written } = setup("");
+    select([0, 0]);
+    await act(() => result.current.handleCut());
+    act(() => result.current.cancelClipMark());
+    expect(result.current.clipMark).toBeNull();
+    select([2, 1]);
+
+    await paste();
+
+    expect(written()).toEqual(["2,1=a0"]);
+  });
+
+  it("コピーした範囲の目印は、データが書き換わると消える", async () => {
+    Object.assign(navigator, { clipboard: { writeText: () => Promise.resolve() } });
+    const { result, rerender } = renderHook(
+      ({ rows }) => useCellSelection(rows, () => {}, () => {}),
+      { initialProps: { rows: data } }
+    );
+    act(() => result.current.handleCellMouseDown(0, 0));
+    await act(() => result.current.handleCopy());
+    expect(result.current.clipMark).toEqual({
+      kind: "copy",
+      range: { startRow: 0, endRow: 0, startCol: 0, endCol: 0 },
+    });
+
+    rerender({ rows: [...data] });
+
+    expect(result.current.clipMark).toBeNull();
   });
 
   it("コピーに失敗したら空にしない", async () => {
@@ -180,6 +252,62 @@ describe("useCellSelection 削除と切り取り", () => {
     await act(() => result.current.handleCut());
 
     expect(writes).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("useCellSelection 上・左のセルの値で埋める（Ctrl+D / Ctrl+R）", () => {
+  it("1行だけの選択では、上の行の値を写す", () => {
+    const { result, select, written } = setup("");
+    select([1, 0], [1, 1]);
+
+    act(() => result.current.fillFromNeighbor("down"));
+
+    expect(written()).toEqual(["1,0=a0", "1,1=b0"]);
+  });
+
+  it("複数行の選択では、先頭の行の値を下の行へ写す", () => {
+    const { result, select, written } = setup("");
+    select([0, 0], [2, 0]);
+
+    act(() => result.current.fillFromNeighbor("down"));
+
+    expect(written()).toEqual(["1,0=a0", "2,0=a0"]);
+  });
+
+  it("先頭の行だけの選択では、上に行が無いので何も書かない", () => {
+    const { result, calls, select } = setup("");
+    select([0, 0]);
+
+    act(() => result.current.fillFromNeighbor("down"));
+
+    expect(calls).toHaveLength(0);
+  });
+
+  it("1列だけの選択では、左の列の値を写す", () => {
+    const { result, select, written } = setup("");
+    select([0, 1], [1, 1]);
+
+    act(() => result.current.fillFromNeighbor("right"));
+
+    expect(written()).toEqual(["0,1=a0", "1,1=a1"]);
+  });
+
+  it("複数列の選択では、先頭の列の値を右の列へ写す", () => {
+    const { result, select, written } = setup("");
+    select([2, 0], [3, 1]);
+
+    act(() => result.current.fillFromNeighbor("right"));
+
+    expect(written()).toEqual(["2,1=a2", "3,1=a3"]);
+  });
+
+  it("先頭の列だけの選択では、左に列が無いので何も書かない", () => {
+    const { result, calls, select } = setup("");
+    select([1, 0]);
+
+    act(() => result.current.fillFromNeighbor("right"));
+
     expect(calls).toHaveLength(0);
   });
 });

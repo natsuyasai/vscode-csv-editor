@@ -8,7 +8,34 @@ export interface ContextMenuItem {
   keybinding: string;
   value: string;
   tabindex: number;
+  /** true なら区切り線（label などは使われない） */
+  separator?: boolean;
 }
+
+/** 区切り線 */
+export const menuSeparator = (value: string): ContextMenuItem => ({
+  label: "",
+  keybinding: "",
+  value,
+  tabindex: -1,
+  separator: true,
+});
+
+/** 切り取り・コピー・貼り付け・値のクリア（行・列・セルのメニューで共通） */
+export const CLIPBOARD_MENU_VALUES = ["cut", "copy", "paste", "clear"] as const;
+export type ClipboardMenuValue = (typeof CLIPBOARD_MENU_VALUES)[number];
+export const isClipboardMenuValue = (value: string): value is ClipboardMenuValue =>
+  (CLIPBOARD_MENU_VALUES as readonly string[]).includes(value);
+
+export const clipboardMenuItems = (
+  formatShortcut: (shortcut: string) => string
+): ContextMenuItem[] => [
+  { label: "切り取り", keybinding: formatShortcut("Mod+X"), value: "cut", tabindex: 0 },
+  { label: "コピー", keybinding: formatShortcut("Mod+C"), value: "copy", tabindex: 0 },
+  { label: "貼り付け", keybinding: formatShortcut("Mod+V"), value: "paste", tabindex: 0 },
+  { label: "値をクリア", keybinding: "Delete", value: "clear", tabindex: 0 },
+  menuSeparator("clipboardSeparator"),
+];
 
 interface BaseContextMenuProps {
   isContextMenuOpen: boolean;

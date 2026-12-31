@@ -1,6 +1,6 @@
 import { FC, Ref } from "react";
 import { formatShortcut } from "@/utilities/shortcutLabel";
-import { BaseContextMenu, ContextMenuItem } from "../common/BaseContextMenu";
+import { BaseContextMenu, clipboardMenuItems, ContextMenuItem } from "../common/BaseContextMenu";
 
 interface HeaderCelContextMenuProps {
   isContextMenuOpen: boolean;
@@ -15,6 +15,7 @@ interface HeaderCelContextMenuProps {
 
 // ショートカット表記は実行環境で変わるため、開くときに作る
 const headerCelMenuData = (columns: string): ContextMenuItem[] => [
+  ...clipboardMenuItems(formatShortcut),
   {
     label: `${columns}を削除`,
     keybinding: formatShortcut("Mod+Shift+D"),

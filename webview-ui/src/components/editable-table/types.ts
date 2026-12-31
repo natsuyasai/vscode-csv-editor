@@ -1,4 +1,6 @@
 import type { CellContext, RowData as TanStackRowData, TableFeatures } from "@tanstack/react-table";
+import type { ClipMark } from "@/hooks/useCellSelection";
+import type { AfterEditMove } from "@/hooks/useGridNavigation";
 import type { EditableTableFeatures } from "./tableFeatures";
 
 /**
@@ -42,7 +44,7 @@ declare module "@tanstack/react-table" {
     /** セルがDOMのフォーカスを受け取ったことを伝える */
     activateCell?: (row: number, col: number) => void;
     /** セル(表示位置)の編集を確定した後に移動する */
-    moveAfterEdit?: (row: number, col: number, move: "down" | "next" | "previous") => void;
+    moveAfterEdit?: (row: number, col: number, move: AfterEditMove) => void;
     clearSelection?: () => void;
     handleCellMouseDown?: (row: number, col: number) => void;
     handleCellMouseEnter?: (row: number, col: number) => void;
@@ -57,6 +59,10 @@ declare module "@tanstack/react-table" {
     handleFillEnd?: () => void;
     /** フィルハンドルを出すセル（選択範囲の右下） */
     fillHandleCell?: { row: number; col: number } | null;
+    /** フィルハンドルのダブルクリック（隣の列の値が続く行まで下へ埋める） */
+    handleFillDoubleClick?: (row: number, col: number) => void;
+    /** コピー・切り取りをした範囲（行は表示位置） */
+    clipMark?: ClipMark | null;
     // 行の高さ取得
     getRowHeight?: (rowIndex: number) => number;
     // データ位置(row.index)から表示位置(ソート・フィルター後の並び)を取得
