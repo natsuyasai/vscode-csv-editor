@@ -194,7 +194,7 @@ export const EditCell: Story = {
 
     // ハンドル（ファイルの行番号）を指定した行の置き換えが送られ、即座に表示される
     await expect(source.applied).toEqual([
-      { type: "setRow", handle: 2, row: ["2", "Bobby", "Osaka", "second"] },
+      { type: "setRow", handle: 2, row: ["2", "Bobby", "Osaka", "second"], cols: [1] },
     ]);
     await expect(cellAt(canvasElement, 2, 1)).toHaveTextContent("Bobby");
     // 確定後は下のセルが選択される
@@ -214,7 +214,7 @@ export const EditByTyping: Story = {
     await expect(canvas.getByRole("textbox", { name: "セルの編集" })).toHaveValue("Nagoya");
     await userEvent.keyboard("{Tab}");
     await expect(source.applied).toEqual([
-      { type: "setRow", handle: 1, row: ["1", "Alice", "Nagoya", "first"] },
+      { type: "setRow", handle: 1, row: ["1", "Alice", "Nagoya", "first"], cols: [2] },
     ]);
     await waitFor(() => expect(cellAt(canvasElement, 1, 3)).toHaveFocus());
 
@@ -266,7 +266,11 @@ export const InsertAndDeleteRows: Story = {
     await expect(cellAt(canvasElement, 3, 1)).toHaveTextContent("Bob");
 
     await selectRowMenu(canvasElement, 4, "insertRowBelow");
-    await expect(source.applied[1]).toMatchObject({ beforeHandle: null, handles: [-2] });
+    await expect(source.applied[1]).toMatchObject({
+      beforeHandle: null,
+      afterHandle: 3,
+      handles: [-2],
+    });
 
     await selectRowMenu(canvasElement, 1, "deleteRow");
     await expect(source.applied[2]).toEqual({ type: "deleteRows", handles: [1] });
@@ -373,7 +377,7 @@ export const SelectRowsAndColumns: Story = {
     await userEvent.click(canvas.getByRole("rowheader", { name: "2" }));
     await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveFocus());
     await expect(source.applied).toEqual([
-      { type: "setRow", handle: 1, row: ["1", "Alice!", "Tokyo", "first"] },
+      { type: "setRow", handle: 1, row: ["1", "Alice!", "Tokyo", "first"], cols: [1] },
     ]);
     await expect(cellAt(canvasElement, 2, 3)).toHaveAttribute("aria-selected", "true");
 
@@ -770,9 +774,9 @@ export const ShiftSelectAndPaste: Story = {
     // 選択の左上（1行目の name 列）から貼り付ける。末尾の行を超える分（3行目より後）は無いので3行とも置き換える
     await waitFor(() => expect(source.batches).toHaveLength(1));
     await expect(source.batches[0]).toEqual([
-      { type: "setRow", handle: 1, row: ["1", "A", "B", "first"] },
-      { type: "setRow", handle: 2, row: ["2", "C", "D", "second"] },
-      { type: "setRow", handle: 3, row: ["3", "E", "F", "third"] },
+      { type: "setRow", handle: 1, row: ["1", "A", "B", "first"], cols: [1, 2] },
+      { type: "setRow", handle: 2, row: ["2", "C", "D", "second"], cols: [1, 2] },
+      { type: "setRow", handle: 3, row: ["3", "E", "F", "third"], cols: [1, 2] },
     ]);
     await expect(cellAt(canvasElement, 3, 2)).toHaveTextContent("F");
     // 貼り付けた範囲が選択される

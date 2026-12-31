@@ -14,12 +14,26 @@ export const MAX_RANGE_CELLS = 100_000;
 /**
  * 編集操作。行は表示順の位置ではなくハンドルで指定する。
  * ハンドル: 0 以上＝元ファイルの行番号、負＝追加行（webview が採番）。
- * 2-2 で使う。
  */
 export type LargeOp =
-  | { type: "setRow"; handle: number; row: string[] }
-  /** beforeHandle の行の直前に挿入。null は末尾。handles は追加行の負のハンドル（rows と同数） */
-  | { type: "insertRows"; beforeHandle: number | null; handles: number[]; rows: string[][] }
+  /**
+   * 行の置き換え。row は行全体で、cols があればそのうち書き換える列の番号。
+   * webview の持つ行は古いことがある（先に送った編集や Undo が反映されていない）ので、拡張機能は今の行の
+   * cols の列だけを row の値にする。省略は全ての列（モデル: formal/quint/largeRowEdit.qnt）
+   */
+  | { type: "setRow"; handle: number; row: string[]; cols?: number[] }
+  /**
+   * beforeHandle の行の直前に挿入。null は末尾。handles は追加行の負のハンドル（rows と同数）。
+   * afterHandle があれば beforeHandle を使わず、その行の直後に挿入する（絞り込み・ソート中は、表示の上で次の行が
+   * ファイルの上でも次とは限らないため。モデル: formal/alloy/viewOrder.als）
+   */
+  | {
+      type: "insertRows";
+      beforeHandle: number | null;
+      afterHandle?: number;
+      handles: number[];
+      rows: string[][];
+    }
   | { type: "deleteRows"; handles: number[] }
   | { type: "setHeader"; header: string[] };
 
@@ -165,10 +179,15 @@ function isLargeOp(value: unknown): value is LargeOp {
   }
   switch (value.type) {
     case "setRow":
-      return isInt(value.handle) && isStringArray(value.row);
+      return (
+        isInt(value.handle) &&
+        isStringArray(value.row) &&
+        (value.cols === undefined || (Array.isArray(value.cols) && value.cols.every(isNonNegInt)))
+      );
     case "insertRows":
       return (
         (value.beforeHandle === null || isInt(value.beforeHandle)) &&
+        (value.afterHandle === undefined || isInt(value.afterHandle)) &&
         isIntArray(value.handles) &&
         value.handles.every((h) => h < 0) &&
         isRows(value.rows) &&

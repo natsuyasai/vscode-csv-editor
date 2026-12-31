@@ -11,6 +11,7 @@ import {
   type LargeSortDirection,
 } from "../message/largeMessages";
 import { EditStack } from "../shared/large/editStack";
+import { mergeRow } from "../shared/large/mergeRow";
 import { normalizeFilters, normalizeSearchQuery } from "../shared/large/query";
 import { RowStore, type RowSegment, type RowStoreOp } from "../shared/large/rowStore";
 import { applyStoreOpToView, ViewOrder, type RemovedPlace } from "../shared/large/viewOrder";
@@ -53,8 +54,8 @@ export interface LargeCsvDocumentOptions {
   highWaterMark?: number;
   /** 行インデックスの行数の上限 */
   maxRows?: number;
-  /** 保存の書き出しの差し替え（テストで rename を失敗・保留させる） */
-  writer?: Pick<WriteLargeCsvOptions, "rename" | "renameRetry">;
+  /** 保存の書き出しの差し替え（テストで rename を失敗・保留させる、書き出し中に割り込む） */
+  writer?: Pick<WriteLargeCsvOptions, "rename" | "renameRetry" | "onProgress">;
   /** 検索・ソート・フィルタのワーカー（dist/largeCsvWorker.js）のパス */
   workerPath?: string;
   /** ワーカーの読み方の調整（テストで小さくして、走査の途中でキャンセル・保存できるようにする） */
@@ -286,6 +287,7 @@ class HandleRemap {
         return {
           ...op,
           beforeHandle: op.beforeHandle === null ? null : this.map(op.beforeHandle),
+          ...(op.afterHandle === undefined ? {} : { afterHandle: this.map(op.afterHandle) }),
         };
       case "deleteRows":
         return { ...op, handles: op.handles.map((h) => this.map(h)) };
@@ -301,6 +303,13 @@ const EDIT_LABELS: Record<LargeOp["type"], string> = {
   insertRows: "行の挿入",
   deleteRows: "行の削除",
 };
+
+const INDEXING_EDIT_MESSAGE =
+  "行インデックスの作成中は編集できません。作成が終わってから編集してください";
+const INDEXING_SAVE_MESSAGE =
+  "行インデックスの作成中は保存できません。作成が終わってから保存してください";
+const CHANGED_SAVE_MESSAGE =
+  "ファイルがほかのアプリで変更されているため保存できません。ファイルを読み直してから保存してください";
 
 /** 追加行は数十万行のこともあるので、引数の数の上限を超える Math.min(...handles) は使わない */
 const lowestHandle = (current: number, handles: readonly number[]) =>
@@ -357,7 +366,10 @@ export class LargeCsvDocument implements vscode.CustomDocument {
   private indexAbort = new AbortController();
   /** 最後に読み込み・保存したときのファイルの状態（外部変更の判定・バックアップに使う） */
   private sourceStamp: Promise<FileStamp | "missing" | undefined>;
-  /** 作成後に当てるバックアップの op（当てたら undefined） */
+  /**
+   * 行インデックスの作成後に当てる op（バックアップからの復元、変更を保持した読み直し。当てたら undefined）。
+   * 当てるまでの間も未保存の変更として扱う。別の読み直しで置き換わったかは、配列が同じかで見分ける
+   */
   private pendingRestore: LargeOp[] | undefined;
   /** 最初に作り始めた行インデックスの完了（作成中の表示に使う） */
   private readonly initialIndexDone: Promise<RowIndexSummary>;
@@ -401,6 +413,8 @@ export class LargeCsvDocument implements vscode.CustomDocument {
   ) {
     this.currentUri = openOptions.fileUri ?? uri;
     this.pendingRestore = openOptions.restoreOps;
+    // 当てる前に開いた webview が、復元する追加行と同じハンドルを使わないようにする
+    this.noteInsertedHandles(openOptions.restoreOps ?? []);
     const filePath = this.currentUri.fsPath;
     // 作成より先に取る（作成中に書き換えられたら、次の判定で「変わった」になる）
     this.sourceStamp = statFile(filePath);
@@ -523,22 +537,19 @@ export class LargeCsvDocument implements vscode.CustomDocument {
    * 作成中は LargeEditRejectedError、不正な op（消えた行への op を含む）は RowStoreError。いずれも文書は変えない
    */
   applyOps(ops: readonly LargeOp[], generation: number = this.generation): Promise<boolean> {
-    return this.serial(() => {
+    return this.serial(async () => {
       this.throwIfDisposed();
-      if (!this.stack) {
-        throw new LargeEditRejectedError(
-          "行インデックスの作成中は編集できません。作成が終わってから編集してください"
-        );
+      const { store, stack } = this;
+      if (!store || !stack || this.pendingRestore) {
+        throw new LargeEditRejectedError(INDEXING_EDIT_MESSAGE);
       }
       const translated = this.translate(ops, generation);
-      if (!this.stack.apply(translated)) {
+      const merged = await this.mergeWithCurrentRows(store, translated);
+      this.throwIfDisposed();
+      if (!stack.apply(merged)) {
         return false;
       }
-      for (const op of ops) {
-        if (op.type === "insertRows") {
-          this.minHandle = lowestHandle(this.minHandle, op.handles);
-        }
-      }
+      this.noteInsertedHandles(ops);
       this.editEmitter.fire({ label: EDIT_LABELS[ops[0].type], epoch: this.epoch });
       this.fireChange();
       return true;
@@ -572,6 +583,8 @@ export class LargeCsvDocument implements vscode.CustomDocument {
   revert(): Promise<void> {
     return this.serial(async () => {
       this.throwIfDisposed();
+      // 復元・当て直しを待っている変更も捨てる
+      this.pendingRestore = undefined;
       if ((await this.fileState()) === "changed") {
         // 外部で変わっていたら、変わった後のファイルを読み直す
         await this.restartIndex("reload");
@@ -683,18 +696,35 @@ export class LargeCsvDocument implements vscode.CustomDocument {
     if (!ops) {
       return;
     }
+    await this.applyPending(ops, this.initialIndexDone, RESTORE_LABEL);
+  }
+
+  /**
+   * pendingRestore にした op を、行インデックスの作成後に当てる。当てられなければ変更を破棄して投げる。
+   * 待っている間に元に戻した・別の読み直しに置き換わったら、何もしない（失敗ではない）
+   */
+  private async applyPending(
+    ops: LargeOp[],
+    indexDone: Promise<unknown>,
+    label: string
+  ): Promise<void> {
+    const superseded = () => this.pendingRestore !== ops;
     try {
-      await this.initialIndexDone;
-      await this.serial(() => {
-        // 作成中に読み直していたら（外部変更）、復元の op は捨てられている
-        if (this.pendingRestore === ops) {
-          this.applyAsOneEdit(ops, RESTORE_LABEL);
+      await indexDone;
+      await this.serial(async () => {
+        if (superseded()) {
+          return;
         }
-      });
-    } finally {
-      if (this.pendingRestore === ops) {
+        this.throwIfDisposed();
+        await this.applyAsOneEdit(ops, label);
         this.pendingRestore = undefined;
+      });
+    } catch (error) {
+      if (superseded()) {
+        return;
       }
+      this.pendingRestore = undefined;
+      throw error;
     }
   }
 
@@ -707,10 +737,7 @@ export class LargeCsvDocument implements vscode.CustomDocument {
         fileUri: this.currentUri.toString(),
         encoding: this.encoding,
         source: typeof stamp === "object" ? stamp : null,
-        // 復元の op を当てる前なら、その op をそのまま残す
-        ops: this.pendingRestore
-          ? this.pendingRestore.map((op) => structuredClone(op))
-          : (this.stack?.appliedOps() ?? []),
+        ops: this.unsavedOps(),
       };
     });
   }
@@ -727,26 +754,51 @@ export class LargeCsvDocument implements vscode.CustomDocument {
   async reload(keepEdits: boolean): Promise<LargeReloadResult> {
     const { ops, done } = await this.serial(async () => {
       this.throwIfDisposed();
-      const kept = keepEdits ? (this.stack?.appliedOps() ?? this.pendingRestore ?? []) : [];
-      return { ops: kept, done: await this.restartIndex("reload") };
+      const kept = keepEdits ? this.unsavedOps() : [];
+      return { ops: kept, done: await this.restartIndex("reload", kept) };
     });
-    try {
-      await done.done;
-    } catch (error) {
-      return ops.length > 0 ? { error } : {};
+    return this.finishReload(ops, done.done);
+  }
+
+  /**
+   * 未保存の変更が無ければ、ファイルを読み直して true。変更があれば何もせず false。
+   * 変更の有無は順番が来たときに調べるので、呼ぶ前に届いていた編集も捨てない
+   */
+  async reloadIfClean(): Promise<boolean> {
+    const done = await this.serial(async () => {
+      this.throwIfDisposed();
+      return this.isDirty ? undefined : await this.restartIndex("reload");
+    });
+    if (!done) {
+      return false;
     }
+    await this.finishReload([], done.done);
+    return true;
+  }
+
+  private async finishReload(
+    ops: LargeOp[],
+    indexDone: Promise<unknown>
+  ): Promise<LargeReloadResult> {
     if (ops.length === 0) {
+      // 作成の失敗は表示の側（onDidReload の done）で知らせる
+      await indexDone.catch(() => undefined);
       return {};
     }
     try {
-      await this.serial(() => {
-        this.throwIfDisposed();
-        this.applyAsOneEdit(ops, REPLAY_LABEL);
-      });
+      await this.applyPending(ops, indexDone, REPLAY_LABEL);
       return {};
     } catch (error) {
       return { error };
     }
+  }
+
+  /** 未保存の変更（ファイルに当て直すと今の内容になる op 列のコピー） */
+  private unsavedOps(): LargeOp[] {
+    // 当てるのを待っている変更があるなら、編集の状態はまだファイルのまま
+    return this.pendingRestore
+      ? this.pendingRestore.map((op) => structuredClone(op))
+      : (this.stack?.appliedOps() ?? []);
   }
 
   dispose(): void {
@@ -835,9 +887,14 @@ export class LargeCsvDocument implements vscode.CustomDocument {
 
   /**
    * 今のファイルを読み直す（serial の中で呼ぶ）。ジョブを取り消し、ソート・フィルタと編集の状態を捨て、
-   * ハンドルの体系と Undo の世代を進めて行インデックスを作り直す。作り直したインデックスの完了を返す
+   * ハンドルの体系と Undo の世代を進めて行インデックスを作り直す。作り直したインデックスの完了を返す。
+   * keep は作り直した後に当て直す変更（呼び出し側が applyPending で当てる。当てるまでは未保存の変更として扱う）
    */
-  private async restartIndex(boundary: EditBoundary): Promise<{ done: Promise<RowIndexSummary> }> {
+  private async restartIndex(
+    boundary: EditBoundary,
+    keep: LargeOp[] = []
+  ): Promise<{ done: Promise<RowIndexSummary> }> {
+    this.pendingRestore = keep.length > 0 ? keep : undefined;
     await this.abortQuery("reload");
     this.indexAbort.abort();
     await this.closeReader(this.reader);
@@ -845,7 +902,6 @@ export class LargeCsvDocument implements vscode.CustomDocument {
     this.store = undefined;
     this.stack = undefined;
     this.fileHeader = undefined;
-    this.pendingRestore = undefined;
     // 読み直す前の行のハンドルは付け替えられないので、古い体系の op は拒否する
     this.generation += 1;
     this.endEpoch(boundary);
@@ -864,22 +920,61 @@ export class LargeCsvDocument implements vscode.CustomDocument {
   }
 
   /** op 列を1単位の編集として当てる（serial の中で呼ぶ）。当てられなければ投げる（状態は変えない） */
-  private applyAsOneEdit(ops: readonly LargeOp[], label: string): void {
-    if (!this.stack) {
+  private async applyAsOneEdit(ops: readonly LargeOp[], label: string): Promise<void> {
+    const { store, stack } = this;
+    if (!store || !stack) {
       throw new LargeEditRejectedError(
         "行インデックスを作成できなかったため、変更を当てられません"
       );
     }
-    if (!this.stack.apply(ops)) {
+    const merged = await this.mergeWithCurrentRows(store, ops);
+    this.throwIfDisposed();
+    if (!stack.apply(merged)) {
       return;
     }
+    this.noteInsertedHandles(ops);
+    this.editEmitter.fire({ label, epoch: this.epoch });
+    this.fireChange();
+  }
+
+  private noteInsertedHandles(ops: readonly LargeOp[]): void {
     for (const op of ops) {
       if (op.type === "insertRows") {
         this.minHandle = lowestHandle(this.minHandle, op.handles);
       }
     }
-    this.editEmitter.fire({ label, epoch: this.epoch });
-    this.fireChange();
+  }
+
+  /**
+   * 書き換える列（cols）だけを持つ setRow を、今の行に重ねた行全体の setRow にする（serial の中で呼ぶ）。
+   * webview の持つ行は、先に届いた編集や Undo を反映していないことがある。行全体で置き換えると、その内容が
+   * 古い値に戻る。cols は残すので、変更を保持した読み直しでも、書き換えた列だけが当て直される
+   */
+  private async mergeWithCurrentRows(store: RowStore, ops: readonly LargeOp[]): Promise<LargeOp[]> {
+    const partial = new Set<number>();
+    for (const op of ops) {
+      // 存在しない行は、当てるときにエラーにする
+      if (op.type === "setRow" && op.cols && store.has(op.handle)) {
+        partial.add(op.handle);
+      }
+    }
+    const handles = [...partial].sort((a, b) => a - b);
+    const { rows } = await this.readHandles(store, 0, handles);
+    /** この op 列を途中まで当てたときの行 */
+    const current = new Map(handles.map((handle, i) => [handle, rows[i]]));
+    return ops.map((op) => {
+      if (op.type === "insertRows") {
+        op.handles.forEach((handle, i) => current.set(handle, op.rows[i]));
+        return op;
+      }
+      if (op.type !== "setRow") {
+        return op;
+      }
+      const base = current.get(op.handle);
+      const row = base ? mergeRow(base, op) : op.row;
+      current.set(op.handle, row);
+      return { ...op, row };
+    });
   }
 
   /** 届いた順に1つずつ処理する（前の処理が失敗しても次へ進む） */
@@ -972,15 +1067,13 @@ export class LargeCsvDocument implements vscode.CustomDocument {
 
   private async saveTo(destination: vscode.Uri, signal: AbortSignal | undefined): Promise<void> {
     this.throwIfDisposed();
-    if (!this.store || !this.index.completed) {
-      throw new Error("行インデックスの作成中は保存できません。作成が終わってから保存してください");
+    if (!this.store || !this.index.completed || this.pendingRestore) {
+      throw new Error(INDEXING_SAVE_MESSAGE);
     }
     if ((await this.fileState()) === "changed") {
       // 行インデックス（行の位置）は読み込んだときのファイルのもの。変わった後のファイルを古い位置で
       // コピーすると壊れた内容で上書きするので、読み直すまで保存しない
-      throw new Error(
-        "ファイルがほかのアプリで変更されているため保存できません。ファイルを読み直してから保存してください"
-      );
+      throw new Error(CHANGED_SAVE_MESSAGE);
     }
     const summary = await this.index.done;
     const header = this.store.header ? [...this.store.header] : await this.loadFileHeader();
@@ -1003,6 +1096,12 @@ export class LargeCsvDocument implements vscode.CustomDocument {
         segments,
         encoding: this.encoding,
         signal,
+        beforeReplace: async () => {
+          // 書き出している間に外部で変更されていたら上書きしない（調べてから置き換えるまでのごく短い間の変更は防げない）
+          if ((await this.fileState()) === "changed") {
+            throw new Error(CHANGED_SAVE_MESSAGE);
+          }
+        },
       });
     } catch (error) {
       // 元のファイルは変わっていないので、そのまま読み続ける（編集内容・未保存の状態も変えない）
@@ -1012,9 +1111,8 @@ export class LargeCsvDocument implements vscode.CustomDocument {
     }
 
     this.currentUri = destination;
-    // 自分の保存を外部変更と見なさないよう、保存した後のファイルの状態を記録する
-    this.sourceStamp = statFile(destination.fsPath);
-    await this.sourceStamp;
+    // 自分の保存を外部変更と見なさないよう、書き出したファイルの状態を記録する
+    this.sourceStamp = Promise.resolve(result.stamp);
     this.index = RowIndex.fromOffsets(result.starts, result.summary);
     this.reader = this.openReader(destination.fsPath);
     this.fileHeader = result.summary.rowCount > 0 ? header : [];

@@ -99,8 +99,10 @@ export default function App() {
   // 拡張機能(TextDocument)側の内容を反映する。届いた全文は常に正とする
   const updateCSVFromExtension = useCallback(
     (text: string, epoch: number) => {
-      // 未送信の自分の編集は古い前提になったので破棄する（拡張機能も古いエポックの操作は適用しない）
-      discardPendingOps();
+      // 入力中・未送信の自分の編集は古い前提になったので破棄する。捨てたことを拡張機能が知って、
+      // 次の保存で警告できるように、古いエポックのまま送る（拡張機能は古いエポックの操作を適用しない）
+      commitActiveEdit();
+      flushPendingOps();
       epochRef.current = epoch;
       const result = parseCsv(text);
       if (result.ok) {
@@ -116,7 +118,7 @@ export default function App() {
       // 外部変更はUndo履歴の基準を壊すため、履歴ごとEditableTableを作り直してクリアする
       setExternalRevision((revision) => revision + 1);
     },
-    [discardPendingOps]
+    [flushPendingOps]
   );
 
   const handleMessagesFromExtension = useCallback(

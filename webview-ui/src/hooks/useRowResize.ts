@@ -101,6 +101,7 @@ export const useRowResize = (defaultRowHeight: number) => {
 
   return {
     rowHeights,
+    updateRowHeights: setRowHeights,
     getRowHeight,
     setRowHeight,
     startResize,

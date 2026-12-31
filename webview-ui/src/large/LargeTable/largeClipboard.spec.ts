@@ -156,16 +156,16 @@ describe("buildPasteOps（行の置き換え）", () => {
       4
     );
     expect(ops).toEqual([
-      { type: "setRow", handle: 11, row: ["1", "X", "Y", "c"] },
-      { type: "setRow", handle: 12, row: ["2", "Z", "e", "f"] },
+      { type: "setRow", handle: 11, row: ["1", "X", "Y", "c"], cols: [1, 2] },
+      { type: "setRow", handle: 12, row: ["2", "Z", "e", "f"], cols: [1] },
     ]);
   });
 
   test("列が足りない行は空のセルで列数まで埋める", () => {
     const ops = buildPasteOps({ rows: [["1"], ["2", "d"]], handles: [11, 12] }, plan, 4);
     expect(ops).toEqual([
-      { type: "setRow", handle: 11, row: ["1", "X", "Y", ""] },
-      { type: "setRow", handle: 12, row: ["2", "Z", "", ""] },
+      { type: "setRow", handle: 11, row: ["1", "X", "Y", ""], cols: [1, 2] },
+      { type: "setRow", handle: 12, row: ["2", "Z", "", ""], cols: [1] },
     ]);
   });
 
@@ -181,12 +181,12 @@ describe("buildPasteOps（行の置き換え）", () => {
       plan,
       4
     );
-    expect(ops).toEqual([{ type: "setRow", handle: 12, row: ["2", "Z", "e", "f"] }]);
+    expect(ops).toEqual([{ type: "setRow", handle: 12, row: ["2", "Z", "e", "f"], cols: [1] }]);
   });
 
   test("取り寄せた行が足りなければ（行が減った）その行までにする", () => {
     const ops = buildPasteOps({ rows: [["1", "a", "b", "c"]], handles: [11] }, plan, 4);
-    expect(ops).toEqual([{ type: "setRow", handle: 11, row: ["1", "X", "Y", "c"] }]);
+    expect(ops).toEqual([{ type: "setRow", handle: 11, row: ["1", "X", "Y", "c"], cols: [1, 2] }]);
   });
 });
 
@@ -206,7 +206,7 @@ describe("範囲の消去・切り取り", () => {
 
   test("範囲の列を空にする setRow を作り、空にするものが無い行は書き換えない", () => {
     expect(buildClearOps(target, { startCol: 1, endCol: 3 }, 3)).toEqual([
-      { type: "setRow", handle: 11, row: ["1", "", ""] },
+      { type: "setRow", handle: 11, row: ["1", "", ""], cols: [1, 2] },
     ]);
   });
 });

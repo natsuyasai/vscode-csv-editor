@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "timers/promises";
 import { stringifyRow } from "../shared/csv/rowCodec";
 import type { RecordDelimiter } from "../shared/csv/rowScanner";
 
+import type { FileStamp } from "./largeBackup";
 import type { LargeEncoding } from "./largeEncoding";
 import { encodeText } from "./largeTextEncoder";
 import type { RowIndex, RowIndexSummary } from "./rowIndex";
@@ -50,6 +51,11 @@ export interface WriteLargeCsvOptions {
   onProgress?: (progress: WriteProgress) => void;
   /** 元の行をコピーするときに1回に読むバイト数。既定 4MB */
   chunkSize?: number;
+  /**
+   * 書き出し終わった後、書き出し先を置き換える直前に呼ぶ。投げると置き換えずに失敗する
+   * （書き出している間に元ファイルが外部で変更されていないかを確かめるのに使う）
+   */
+  beforeReplace?: () => Promise<void>;
   /** 置き換え（rename）のリトライ。EPERM / EBUSY / EACCES のときだけ。既定 5回・50ms から倍々 */
   renameRetry?: { attempts: number; delayMs: number };
   /** テスト用: rename の差し替え */
@@ -64,6 +70,11 @@ export interface WriteLargeCsvResult {
   starts: Float64Array;
   /** 書き出したファイルの要約（行インデックスを作り直した結果と同じ） */
   summary: RowIndexSummary;
+  /**
+   * 書き出したファイルの更新日時とサイズ。置き換える前の一時ファイルから取る（rename では変わらない）。
+   * 置き換えた後に調べると、その間の外部変更を自分の保存と取り違える
+   */
+  stamp: FileStamp;
 }
 
 const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024;
@@ -120,11 +131,13 @@ export async function writeLargeCsv(options: WriteLargeCsvOptions): Promise<Writ
     await source.close();
     source = null;
     await copyMode(targetPath, tempPath);
+    const { mtimeMs, size } = await fs.promises.stat(tempPath);
+    await options.beforeReplace?.();
     signal?.throwIfAborted();
     await renameWithRetry(tempPath, targetPath, options);
     tempCreated = false;
     output.reportProgress();
-    return result;
+    return { ...result, stamp: { mtimeMs, size } };
   } finally {
     await temp?.close().catch(() => {});
     await source?.close().catch(() => {});
@@ -149,7 +162,7 @@ async function writeContent(
   options: WriteLargeCsvOptions,
   source: fs.promises.FileHandle,
   output: OutputWriter
-): Promise<WriteLargeCsvResult> {
+): Promise<Omit<WriteLargeCsvResult, "stamp">> {
   const { index, summary, signal } = options;
   const eolText = summary.delimiter ?? options.defaultEol ?? "\n";
   const eol = Buffer.from(eolText, "latin1");

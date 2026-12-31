@@ -75,8 +75,21 @@ export const useColumnAlignment = (
     setColumnAlignments((prev) => remapOnMove(prev, from, to));
   }, []);
 
+  /** 列番号をキーにした Map として配置をまとめて書き換える（元に戻す・やり直しでの付け替え） */
+  const updateColumnAlignments = useCallback(
+    (update: (prev: Map<number, CellAlignment>) => Map<number, CellAlignment>) => {
+      setColumnAlignments((prev) =>
+        Object.fromEntries(
+          update(new Map(Object.entries(prev).map(([key, value]) => [Number(key), value])))
+        )
+      );
+    },
+    []
+  );
+
   return {
     columnAlignments,
+    updateColumnAlignments,
     handleAlignmentChange,
     getCurrentAlignment,
     getColumnAlignment,

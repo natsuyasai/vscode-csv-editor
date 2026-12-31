@@ -346,7 +346,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     });
     Then("5行の「name」列を空にする操作が1回の編集として送られ、列名は変わらない", () => {
       expect(batches()).toEqual([
-        rowsOf(5).map((row, i) => ({ type: "setRow", handle: i + 1, row: [row[0], "", row[2]] })),
+        rowsOf(5).map((row, i) => ({
+          type: "setRow",
+          handle: i + 1,
+          row: [row[0], "", row[2]],
+          cols: [1],
+        })),
       ]);
       expect(columnHeader("name")).toHaveTextContent("name");
     });

@@ -68,11 +68,20 @@ export class ViewOrder {
 
   /** handles を beforeHandle の直前に入れる。beforeHandle が null か表示順に無ければ末尾に入れる */
   insert(beforeHandle: number | null, handles: readonly number[]): void {
+    const found = beforeHandle === null ? -1 : this.indexOf(beforeHandle);
+    this.insertAt(found < 0 ? this.size : found, handles);
+  }
+
+  /** handles を afterHandle の直後に入れる。afterHandle が表示順に無ければ末尾に入れる */
+  insertAfter(afterHandle: number, handles: readonly number[]): void {
+    const found = this.indexOf(afterHandle);
+    this.insertAt(found < 0 ? this.size : found + 1, handles);
+  }
+
+  private insertAt(at: number, handles: readonly number[]): void {
     if (handles.length === 0) {
       return;
     }
-    const found = beforeHandle === null ? -1 : this.indexOf(beforeHandle);
-    const at = found < 0 ? this.size : found;
     this.ensureCapacity(this.size + handles.length);
     this.buffer.copyWithin(at + handles.length, at, this.size);
     this.buffer.set(handles, at);
@@ -188,7 +197,8 @@ export class ViewOrder {
 
 /**
  * RowStore に当てた op（逆操作を含む）を表示順にも当てる。
- * - insertRows: 表示順で beforeHandle の直前（表示に無ければ末尾）に入れる（フィルタ中でも表示に加わる）
+ * - insertRows: 表示順で beforeHandle の直前（afterHandle があればその直後。どちらも表示に無ければ末尾）に入れる
+ *   （フィルタ中でも表示に加わる）
  * - deleteRows: 表示順から除き、除く前の場所を places に記録する
  * - restoreRows（削除の Undo）: places に記録した場所（直後にあった行の直前）に戻す。その行が表示に無ければ
  *   ファイル上の並びで次にある行（run の beforeHandle）の直前、それも無ければ末尾に戻す
@@ -201,7 +211,11 @@ export function applyStoreOpToView(
 ): void {
   switch (op.type) {
     case "insertRows":
-      view.insert(op.beforeHandle, op.handles);
+      if (op.afterHandle === undefined) {
+        view.insert(op.beforeHandle, op.handles);
+      } else {
+        view.insertAfter(op.afterHandle, op.handles);
+      }
       return;
     case "deleteRows":
       for (const [handle, place] of view.remove(op.handles)) {

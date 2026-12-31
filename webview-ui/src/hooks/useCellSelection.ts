@@ -12,6 +12,10 @@ import { escapeTsvCell, parseTsv } from "@/utilities/tsv";
 /** 書き換えるセル。rowIdx はデータ位置 */
 type CellUpdate = { rowIdx: number; colIdx: number; value: string };
 
+/** 改行の違いを除いて同じ内容か（Windows のクリップボードは LF を CRLF に変える） */
+const isSameClipboardText = (written: string | undefined, read: string): boolean =>
+  written?.replace(/\r\n/g, "\n") === read.replace(/\r\n/g, "\n");
+
 type NewSelection = GridSelection["request"];
 
 /** 行・列の挿入/削除の後の表で選択する範囲 */
@@ -134,8 +138,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     setView({ rowIds, columnCount });
     setSelection(
       (old) =>
-        old &&
-        followSelection(old, { prevRowIds: view.rowIds, rowIds, columnCount, isRowInData })
+        old && followSelection(old, { prevRowIds: view.rowIds, rowIds, columnCount, isRowInData })
     );
   };
 
@@ -293,9 +296,7 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   const handleCellMouseEnter = useCallback(
     (row: number, col: number) => {
       if (!isSelecting) return;
-      updateSelection(
-        (old) => old && { ...old, focus: { row, col }, request: { focus: false } }
-      );
+      updateSelection((old) => old && { ...old, focus: { row, col }, request: { focus: false } });
     },
     [isSelecting, updateSelection]
   );
@@ -371,46 +372,49 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
   );
 
   // 選択中のセルをクリップボードへ書き込み、その範囲に目印を付ける。書き込めた場合は true
-  const copySelection = useCallback(async (kind: ClipMark["kind"]): Promise<boolean> => {
-    if (selectionRange === null) {
-      return false;
-    }
-
-    // TSV形式でデータを作成（Excelと互換性あり）
-    const { startRow, endRow, startCol, endCol } = selectionRange;
-
-    const rows: string[] = [];
-    for (let row = startRow; row <= endRow; row++) {
-      const cols: string[] = [];
-      for (let col = startCol; col <= endCol; col++) {
-        const columnId = `col${col}`;
-        const dataRow = viewToDataIndex(row);
-        const value = (dataRow === undefined ? "" : (data[dataRow]?.[columnId] as string)) ?? "";
-        cols.push(escapeTsvCell(value));
+  const copySelection = useCallback(
+    async (kind: ClipMark["kind"]): Promise<boolean> => {
+      if (selectionRange === null) {
+        return false;
       }
-      rows.push(cols.join("\t"));
-    }
 
-    // 最後の行が空のセル1つだけだと、貼り付けの解析で行が落ちるため改行を足す
-    const text = rows.join("\n") + (rows[rows.length - 1] === "" ? "\n" : "");
+      // TSV形式でデータを作成（Excelと互換性あり）
+      const { startRow, endRow, startCol, endCol } = selectionRange;
 
-    // クリップボードにコピー
-    try {
-      await navigator.clipboard.writeText(text);
-      setClipSource({ kind, range: selectionRange, text, data, rowIds: view.rowIds });
-      const count = String(rangeArea(selectionRange));
-      onNotice?.(
-        kind === "cut"
-          ? `${count} セルを切り取りました（貼り付けると移動します。Esc で取り消し）`
-          : `${count} セルをコピーしました`
-      );
-      return true;
-    } catch (err) {
-      console.error("クリップボードへのコピーに失敗しました:", err);
-      onNotice?.("コピーできませんでした");
-      return false;
-    }
-  }, [selectionRange, data, view.rowIds, viewToDataIndex, onNotice]);
+      const rows: string[] = [];
+      for (let row = startRow; row <= endRow; row++) {
+        const cols: string[] = [];
+        for (let col = startCol; col <= endCol; col++) {
+          const columnId = `col${col}`;
+          const dataRow = viewToDataIndex(row);
+          const value = (dataRow === undefined ? "" : (data[dataRow]?.[columnId] as string)) ?? "";
+          cols.push(escapeTsvCell(value));
+        }
+        rows.push(cols.join("\t"));
+      }
+
+      // 最後の行が空のセル1つだけだと、貼り付けの解析で行が落ちるため改行を足す
+      const text = rows.join("\n") + (rows[rows.length - 1] === "" ? "\n" : "");
+
+      // クリップボードにコピー
+      try {
+        await navigator.clipboard.writeText(text);
+        setClipSource({ kind, range: selectionRange, text, data, rowIds: view.rowIds });
+        const count = String(rangeArea(selectionRange));
+        onNotice?.(
+          kind === "cut"
+            ? `${count} セルを切り取りました（貼り付けると移動します。Esc で取り消し）`
+            : `${count} セルをコピーしました`
+        );
+        return true;
+      } catch (err) {
+        console.error("クリップボードへのコピーに失敗しました:", err);
+        onNotice?.("コピーできませんでした");
+        return false;
+      }
+    },
+    [selectionRange, data, view.rowIds, viewToDataIndex, onNotice]
+  );
 
   // 選択中のセルをコピー
   const handleCopy = useCallback(async () => {
@@ -468,86 +472,99 @@ export const useCellSelection = <TData extends Record<string, unknown>>(
     [selectionRange, data, viewToDataIndex, writeCells]
   );
 
+  // クリップボードの内容 text を選択範囲に貼り付ける
+  const pasteText = (text: string) => {
+    if (selectionRange === null) {
+      return;
+    }
+    const rows = parseTsv(text);
+    if (rows.length === 0) {
+      onNotice?.("貼り付ける内容がありません");
+      return;
+    }
+
+    const { startRow: minRow, endRow: maxRow, startCol: minCol, endCol: maxCol } = selectionRange;
+    const clipHeight = rows.length;
+    const clipWidth = rows.reduce((max, row) => Math.max(max, row.length), 0);
+    const selectionHeight = maxRow - minRow + 1;
+    const selectionWidth = maxCol - minCol + 1;
+    // 選択範囲がコピー元の行数・列数の整数倍なら繰り返して埋め、そうでなければ左上から貼り付ける
+    const isTiling = selectionHeight % clipHeight === 0 && selectionWidth % clipWidth === 0;
+    const height = isTiling ? selectionHeight : clipHeight;
+    const width = isTiling ? selectionWidth : clipWidth;
+
+    const cellUpdates: CellUpdate[] = [];
+    let appendedRowCount = 0;
+    for (let rowOffset = 0; rowOffset < height; rowOffset++) {
+      // 貼り付け位置は表示位置で計算し、書き込みはデータ位置へ変換する。
+      // 表示の下端を超える行は、データの末尾に足す
+      let dataRow = viewToDataIndex(minRow + rowOffset);
+      if (dataRow === undefined || dataRow >= data.length) {
+        dataRow = data.length + appendedRowCount;
+        appendedRowCount++;
+      }
+      for (let colOffset = 0; colOffset < width; colOffset++) {
+        const value = rows[rowOffset % clipHeight][colOffset % clipWidth];
+        if (value !== undefined) {
+          cellUpdates.push({ rowIdx: dataRow, colIdx: minCol + colOffset, value });
+        }
+      }
+    }
+    // 切り取った内容の貼り付けなら、同じ書き込みで元のセル（貼り付け先と重ならないもの）を空にする
+    const cutRange =
+      clipMark?.kind === "cut" && isSameClipboardText(clipSource?.text, text)
+        ? clipMark.range
+        : null;
+    if (cutRange !== null) {
+      const written = new Set(cellUpdates.map((cell) => `${cell.rowIdx},${cell.colIdx}`));
+      for (let row = cutRange.startRow; row <= cutRange.endRow; row++) {
+        const dataRow = viewToDataIndex(row);
+        if (dataRow === undefined) continue;
+        for (let col = cutRange.startCol; col <= cutRange.endCol; col++) {
+          if (!written.has(`${dataRow},${col}`)) {
+            cellUpdates.push({ rowIdx: dataRow, colIdx: col, value: "" });
+          }
+        }
+      }
+      setClipSource(null);
+    }
+    writeCells(cellUpdates, { expand: true });
+
+    // 貼り付けた範囲を選択する
+    selectRange({
+      startRow: minRow,
+      endRow: minRow + height - 1,
+      startCol: minCol,
+      endCol: minCol + width - 1,
+    });
+  };
+
+  // 読み取りを待つ間に表が変わっても古い内容で書き戻さないよう、貼り付けは最新の状態に対して行う。
+  // 表が作り直されていたら（外部の変更など）何もしない（モデル: formal/quint/normalSync.qnt）
+  const pasteTextRef = useRef<((text: string) => void) | null>(null);
+  useEffect(() => {
+    pasteTextRef.current = pasteText;
+  });
+  useEffect(
+    () => () => {
+      pasteTextRef.current = null;
+    },
+    []
+  );
+
   // クリップボードからペースト
   const handlePaste = useCallback(async () => {
     if (selectionRange === null) {
       return;
     }
-
     try {
       const text = await navigator.clipboard.readText();
-      const rows = parseTsv(text);
-      if (rows.length === 0) {
-        onNotice?.("貼り付ける内容がありません");
-        return;
-      }
-
-      const { startRow: minRow, endRow: maxRow, startCol: minCol, endCol: maxCol } = selectionRange;
-      const clipHeight = rows.length;
-      const clipWidth = rows.reduce((max, row) => Math.max(max, row.length), 0);
-      const selectionHeight = maxRow - minRow + 1;
-      const selectionWidth = maxCol - minCol + 1;
-      // 選択範囲がコピー元の行数・列数の整数倍なら繰り返して埋め、そうでなければ左上から貼り付ける
-      const isTiling = selectionHeight % clipHeight === 0 && selectionWidth % clipWidth === 0;
-      const height = isTiling ? selectionHeight : clipHeight;
-      const width = isTiling ? selectionWidth : clipWidth;
-
-      const cellUpdates: CellUpdate[] = [];
-      let appendedRowCount = 0;
-      for (let rowOffset = 0; rowOffset < height; rowOffset++) {
-        // 貼り付け位置は表示位置で計算し、書き込みはデータ位置へ変換する。
-        // 表示の下端を超える行は、データの末尾に足す
-        let dataRow = viewToDataIndex(minRow + rowOffset);
-        if (dataRow === undefined || dataRow >= data.length) {
-          dataRow = data.length + appendedRowCount;
-          appendedRowCount++;
-        }
-        for (let colOffset = 0; colOffset < width; colOffset++) {
-          const value = rows[rowOffset % clipHeight][colOffset % clipWidth];
-          if (value !== undefined) {
-            cellUpdates.push({ rowIdx: dataRow, colIdx: minCol + colOffset, value });
-          }
-        }
-      }
-      // 切り取った内容の貼り付けなら、同じ書き込みで元のセル（貼り付け先と重ならないもの）を空にする
-      const cutRange =
-        clipMark?.kind === "cut" && clipSource?.text === text ? clipMark.range : null;
-      if (cutRange !== null) {
-        const written = new Set(cellUpdates.map((cell) => `${cell.rowIdx},${cell.colIdx}`));
-        for (let row = cutRange.startRow; row <= cutRange.endRow; row++) {
-          const dataRow = viewToDataIndex(row);
-          if (dataRow === undefined) continue;
-          for (let col = cutRange.startCol; col <= cutRange.endCol; col++) {
-            if (!written.has(`${dataRow},${col}`)) {
-              cellUpdates.push({ rowIdx: dataRow, colIdx: col, value: "" });
-            }
-          }
-        }
-        setClipSource(null);
-      }
-      writeCells(cellUpdates, { expand: true });
-
-      // 貼り付けた範囲を選択する
-      selectRange({
-        startRow: minRow,
-        endRow: minRow + height - 1,
-        startCol: minCol,
-        endCol: minCol + width - 1,
-      });
+      pasteTextRef.current?.(text);
     } catch (err) {
       console.error("クリップボードからの読み取りに失敗しました:", err);
       onNotice?.("貼り付けできませんでした");
     }
-  }, [
-    selectionRange,
-    data,
-    writeCells,
-    viewToDataIndex,
-    selectRange,
-    onNotice,
-    clipMark,
-    clipSource,
-  ]);
+  }, [selectionRange, onNotice]);
 
   // 選択をクリア
   const clearSelection = useCallback(() => {

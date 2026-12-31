@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import type { CellAlignment } from "@/types";
 import { EditableTable } from "./EditableTable";
@@ -80,6 +80,18 @@ const drag = (handle: Element, axis: "x" | "y", delta: number) => {
 const widthOf = (td: HTMLElement) => td.style.width;
 const press = (key: string) =>
   fireEvent.keyDown(document.body, { key, shiftKey: true, ctrlKey: true });
+const undo = () => fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+const redo = () => fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+const widen = (text: string, delta: number) => {
+  const handle = headerOf(text).closest("th")!.querySelector('[class*="headerResizeHandle"]')!;
+  act(() => drag(handle, "x", delta));
+};
+const heighten = (name: string, delta: number) => {
+  const handle = rowByName(name).querySelector('[class*="_resizeHandle"]')!;
+  act(() => drag(handle, "y", delta));
+};
+const filterInput = (name: string) =>
+  screen.getByLabelText<HTMLInputElement>(`列「${name}」のフィルター`);
 
 const columnValues = (colIdx: number) =>
   dataRows().map(
@@ -210,5 +222,141 @@ describe("EditableTable 設定の追従 (#86)", () => {
 
     expect(rowByName("b").style.height).toBe("100px");
     expect(rowByName("c").style.height).toBe("40px");
+  });
+});
+
+describe("EditableTable 元に戻す・やり直しと設定の追従 (formal/quint/columnHistory.qnt)", () => {
+  it("左の列の削除を元に戻しても、ソートは同じ列に付いたままになる", () => {
+    render(<Wrapper />);
+    sortBy("num");
+    selectHeader("name");
+    press("D"); // 列削除
+
+    undo();
+
+    expect(columnValues(1)).toEqual(["1", "2", "3"]); // num の昇順のまま
+    redo();
+    expect(columnValues(0)).toEqual(["1", "2", "3"]);
+  });
+
+  it("左の列の削除を元に戻しても、フィルターは同じ列に付いたままになる", async () => {
+    render(<Wrapper />);
+    press("H"); // フィルター行を出す
+    fireEvent.change(filterInput("num"), { target: { value: "3" } });
+    await waitFor(() => expect(columnValues(0)).toEqual(["a"]));
+    selectHeader("name");
+    press("D");
+    expect(columnValues(0)).toEqual(["3"]);
+
+    undo();
+
+    expect(filterInput("num").value).toBe("3");
+    expect(filterInput("name").value).toBe("");
+    expect(columnValues(0)).toEqual(["a"]);
+  });
+
+  it("ソートしている列の削除を元に戻すと、ソートも戻る", () => {
+    render(<Wrapper />);
+    sortBy("num");
+    selectHeader("num");
+    press("D");
+    expect(columnValues(0)).toEqual(["a", "b", "c"]);
+
+    undo();
+
+    expect(columnValues(0)).toEqual(["b", "c", "a"]);
+  });
+
+  it("列の削除を元に戻すと、列幅と文字寄せも戻る", () => {
+    render(<Wrapper />);
+    widen("num", 100);
+    selectHeader("num");
+    fireEvent.click(screen.getByText("align-right"));
+    selectHeader("name");
+    press("D");
+
+    undo();
+
+    expect(widthOf(tdOf("a", 0))).toBe("150px");
+    expect(widthOf(tdOf("a", 1))).toBe("250px");
+    expect(tdOf("a", 1).style.textAlign).toBe("right");
+
+    selectHeader("num");
+    press("D");
+    undo();
+    expect(widthOf(tdOf("a", 1))).toBe("250px");
+    expect(tdOf("a", 1).style.textAlign).toBe("right");
+  });
+
+  it("列の挿入を元に戻してやり直しても、列幅は同じ列に付いたままになる", () => {
+    render(<Wrapper />);
+    widen("num", 100);
+    selectHeader("name");
+    fireEvent.click(screen.getByText("insert-column"));
+
+    undo();
+    expect(widthOf(tdOf("a", 1))).toBe("250px");
+    redo();
+    expect(widthOf(tdOf("a", 2))).toBe("250px");
+    expect(widthOf(tdOf("a", 1))).toBe("150px");
+  });
+
+  it("挿入した列の幅を変えて、挿入を元に戻してやり直すと、幅も戻る", () => {
+    render(<Wrapper />);
+    selectHeader("name");
+    fireEvent.click(screen.getByText("insert-column"));
+    widen("new column", 100);
+
+    undo();
+    expect(widthOf(tdOf("a", 0))).toBe("150px");
+    redo();
+    expect(widthOf(tdOf("a", 0))).toBe("250px");
+    expect(widthOf(tdOf("a", 1))).toBe("150px");
+  });
+
+  it("行の削除・挿入を元に戻しても、高さを変えた行がその行に付いたままになる", () => {
+    render(<Wrapper />);
+    heighten("b", 60);
+    fireEvent.click(rowIndexCellOf("a"));
+    press("D"); // 行削除
+    undo();
+    expect(rowByName("b").style.height).toBe("100px");
+    expect(rowByName("a").style.height).toBe("40px");
+
+    fireEvent.click(rowIndexCellOf("a"));
+    press("I"); // 上に行を挿入
+    undo();
+    expect(rowByName("b").style.height).toBe("100px");
+    expect(rowByName("c").style.height).toBe("40px");
+  });
+
+  it("高さを変えた行の削除を元に戻すと、高さも戻る", () => {
+    render(<Wrapper />);
+    heighten("b", 60);
+    fireEvent.click(rowIndexCellOf("b"));
+    press("D");
+    expect(rowByName("c").style.height).toBe("40px");
+
+    undo();
+
+    expect(rowByName("b").style.height).toBe("100px");
+    expect(rowByName("c").style.height).toBe("40px");
+  });
+
+  it("セルの編集を元に戻しても、編集の後に変えた列幅は変わらない", () => {
+    render(<Wrapper />);
+    selectHeader("name");
+    fireEvent.click(screen.getByText("insert-column"));
+    fireEvent.keyDown(tdOf("a", 1).querySelector('[role="button"]')!, { key: "F2" });
+    const textarea = document.querySelector<HTMLTextAreaElement>("tbody textarea")!;
+    fireEvent.change(textarea, { target: { value: "z" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    widen("num", 100);
+
+    undo();
+
+    expect(widthOf(tdOf("a", 2))).toBe("250px");
+    undo();
+    expect(widthOf(tdOf("a", 1))).toBe("250px");
   });
 });

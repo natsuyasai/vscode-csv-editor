@@ -174,8 +174,11 @@ export class LargeFileWatcher implements vscode.Disposable {
     if (state === "unchanged") {
       return;
     }
-    if (!document.isDirty) {
-      await document.reload(false);
+    // 調べている間に届いた編集があれば読み直さず、下で選ばせる
+    if (await document.reloadIfClean()) {
+      return;
+    }
+    if (this.stopped()) {
       return;
     }
     const choice = await this.deps.picker.pick<ExternalChangeChoice>(

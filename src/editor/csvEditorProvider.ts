@@ -153,7 +153,16 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
     }
     // 外部変更と競合して webview の編集を反映できなかった（次の保存で警告して保存しない）
     let editDiscarded = false;
-    function resync(reason: string) {
+    /**
+     * webview を現在の全文で作り直させる。baseEpoch（処理を始めたときのエポック）の後に、外部変更で
+     * 全文を送信済みなら何もしない（送り直すと、その全文を前提に始めた編集まで捨ててしまう。
+     * モデル: formal/quint/normalSync.qnt の RESEND_ONCE）
+     */
+    function resync(reason: string, baseEpoch: number) {
+      if (epoch !== baseEpoch) {
+        logWarning(`webview の編集を差分で反映できませんでした（全文は送信済み） (${reason})`);
+        return;
+      }
       logWarning(`webview の編集を差分で反映できなかったため全文を送り直します (${reason})`);
       updateWebview();
     }
@@ -188,9 +197,12 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
     /**
      * webview 由来の編集を適用する。適用後のバージョンを先に記録してエコーを抑止する。
      * 失敗（外部変更と競合）したときは記録を消す。外部変更の通知を抑止していた可能性があるため、
-     * 呼び出し側は webview に全文を送り直すこと。
+     * 呼び出し側は webview に全文を送り直すこと（baseEpoch は resync と同じ）。
      */
-    const applyOwnEdit = async (edit: vscode.WorkspaceEdit): Promise<boolean> => {
+    const applyOwnEdit = async (
+      edit: vscode.WorkspaceEdit,
+      baseEpoch: number
+    ): Promise<boolean> => {
       // getText 等の読み取りと同じ同期区間で記録する（1つの WorkspaceEdit でバージョンは1つ進む）
       const expectedVersion = document.version + 1;
       ownVersion = expectedVersion;
@@ -201,7 +213,7 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
       }
       if (document.version !== expectedVersion) {
         // 想定外にバージョンが進んだ（他の変更が割り込んだ等）。webview の表示がずれている可能性がある
-        resync(`適用後のバージョンが想定と異なります: ${String(document.version)}`);
+        resync(`適用後のバージョンが想定と異なります: ${String(document.version)}`, baseEpoch);
       }
       return true;
     };
@@ -209,13 +221,16 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
     const applyOps = (message: ApplyOpsMessage): Promise<void> =>
       enqueue(async () => {
         if (message.epoch !== epoch) {
-          // 外部変更の前提で作られた操作は適用せず、現在の全文で webview を作り直させる
+          // 古い前提で作られた操作は適用しない。エポックを進めたときに全文を送ってあるので、送り直さない
           editDiscarded = true;
-          resync(`エポック不一致: 受信=${String(message.epoch)}, 現在=${String(epoch)}`);
+          logWarning(
+            `古い内容を前提にした編集を破棄しました（エポック: 受信=${String(message.epoch)}, 現在=${String(epoch)}）`
+          );
           return;
         }
         // 現在のエポックの操作＝webview は作り直した後の内容を前提に編集している（以前の破棄は確認済み）
         editDiscarded = false;
+        const baseEpoch = epoch;
         // 性能の計測ポイント: getText と applyRowOpsToText（内部で全文を scanRows）は毎回全文を走査する
         // （50MB の走査は node で約226ms）。問題があれば document.version をキーに行オフセット表をキャッシュする
         const text = document.getText();
@@ -224,7 +239,7 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
           result = applyRowOpsToText(text, message.ops, format);
         } catch (error) {
           editDiscarded = true;
-          resync(error instanceof Error ? error.message : String(error));
+          resync(error instanceof Error ? error.message : String(error), baseEpoch);
           return;
         }
         const edits = result.edits.filter(({ start, end, text: replacement }) => {
@@ -241,13 +256,13 @@ export class CSVEditorProvider implements vscode.CustomTextEditorProvider {
             replacement
           );
         }
-        if (!(await applyOwnEdit(workspaceEdit))) {
+        if (!(await applyOwnEdit(workspaceEdit, baseEpoch))) {
           editDiscarded = true;
-          resync("差分の適用が拒否されました");
+          resync("差分の適用が拒否されました", baseEpoch);
           return;
         }
         if (!verifyAppliedRows(document.getText(), result.rowCount, result.delimiter)) {
-          resync("適用後の行構造が操作の結果と一致しません");
+          resync("適用後の行構造が操作の結果と一致しません", baseEpoch);
         }
       });
 

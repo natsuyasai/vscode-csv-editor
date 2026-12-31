@@ -43,6 +43,8 @@ export interface UseLargeTableEditingOptions {
   onNotice?: (message: string | null) => void;
 }
 
+const isSameCell = (a: CellPosition, b: CellPosition) => a.row === b.row && a.col === b.col;
+
 /** 行のメニューを開いた位置（itemIdx は行の表示位置） */
 export interface RowMenuPosition {
   itemIdx: number;
@@ -142,13 +144,22 @@ export function useLargeTableEditing({
    * at は Tab で最後に移った先で、選択がそこから動いていたら使わない
    */
   const tabOriginRef = useRef<{ col: number; at: CellPosition } | null>(null);
-  const isSameCell = (a: CellPosition, b: CellPosition) => a.row === b.row && a.col === b.col;
+  // クリックや矢印キーで別のセルへ移ったら忘れる（後で同じセルに戻ってきても使わない）
+  useEffect(() => {
+    const origin = tabOriginRef.current;
+    if (origin && !(focusedCell && isSameCell(origin.at, focusedCell))) {
+      tabOriginRef.current = null;
+    }
+  }, [focusedCell]);
 
   /** Tab / Shift+Tab の移動先（Tab を始めた列を覚える） */
   const tabTarget = (from: CellPosition, backward: boolean): CellPosition => {
     const to = moveCell(from, "Tab", backward, bounds()) ?? from;
     const origin = tabOriginRef.current;
-    tabOriginRef.current = { col: origin && isSameCell(origin.at, from) ? origin.col : from.col, at: to };
+    tabOriginRef.current = {
+      col: origin && isSameCell(origin.at, from) ? origin.col : from.col,
+      at: to,
+    };
     return to;
   };
 
@@ -161,6 +172,10 @@ export function useLargeTableEditing({
     }
     const lastRow = Math.max(0, bounds().rowCount - 1);
     const row = Math.min(lastRow, Math.max(0, from.row + (backward ? -1 : 1)));
+    if (row === from.row) {
+      // 端の行では動かない（Tab を始めた列へも戻らない。通常モードと同じ）
+      return from;
+    }
     const col = !backward && origin && isSameCell(origin.at, from) ? origin.col : from.col;
     return { row, col };
   };

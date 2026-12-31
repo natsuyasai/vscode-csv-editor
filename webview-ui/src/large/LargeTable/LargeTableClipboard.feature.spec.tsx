@@ -322,8 +322,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       Then("2行目と3行目の「name」列と「memo」列を置き換える操作が1回の編集として送られる", () => {
         expect(applied()).toHaveLength(1);
         expect(applied()[0].ops).toEqual([
-          { type: "setRow", handle: 2, row: ["2", "A", "B"] },
-          { type: "setRow", handle: 3, row: ["3", "C", "D\nE"] },
+          { type: "setRow", handle: 2, row: ["2", "A", "B"], cols: [1, 2] },
+          { type: "setRow", handle: 3, row: ["3", "C", "D\nE"], cols: [1, 2] },
         ] satisfies LargeOp[]);
       });
       And("貼り付けた内容が表示される", () => {
@@ -363,6 +363,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
           type: "setRow",
           handle: i + 1,
           row: [String(i + 1), `p${String(i + 1)}`, `m${String(i + 1)}`],
+          cols: [1],
         }))
       );
     });
@@ -382,8 +383,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       Then("4行目と5行目の置き換えと末尾への1行の追加が、1回の編集として送られる", () => {
         expect(applied()).toHaveLength(1);
         expect(applied()[0].ops).toEqual([
-          { type: "setRow", handle: 4, row: ["4", "a", "b"] },
-          { type: "setRow", handle: 5, row: ["5", "d", "e"] },
+          { type: "setRow", handle: 4, row: ["4", "a", "b"], cols: [1, 2] },
+          { type: "setRow", handle: 5, row: ["5", "d", "e"], cols: [1, 2] },
           { type: "insertRows", beforeHandle: null, handles: [-1], rows: [["", "g", "h"]] },
         ] satisfies LargeOp[]);
       });
@@ -414,8 +415,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       Then("2行目と3行目の「name」列と「memo」列をその値にする操作が送られる", () => {
         expect(applied()).toHaveLength(1);
         expect(applied()[0].ops).toEqual([
-          { type: "setRow", handle: 2, row: ["2", "z", "z"] },
-          { type: "setRow", handle: 3, row: ["3", "z", "z"] },
+          { type: "setRow", handle: 2, row: ["2", "z", "z"], cols: [1, 2] },
+          { type: "setRow", handle: 3, row: ["3", "z", "z"], cols: [1, 2] },
         ] satisfies LargeOp[]);
       });
       And("2行目から3行目の「name」列から「memo」列までのセルが選択される", () => {
@@ -439,6 +440,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
           type: "setRow",
           handle: i + 1,
           row: [String(i + 1), value, `m${String(i + 1)}`],
+          cols: [1],
         }))
       );
     });
@@ -553,8 +555,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     Then("2行目と3行目の「name」列と「memo」列を空にする操作が1回の編集として送られる", () => {
       expect(applied()).toHaveLength(1);
       expect(applied()[0].ops).toEqual([
-        { type: "setRow", handle: 2, row: ["2", "", ""] },
-        { type: "setRow", handle: 3, row: ["3", "", ""] },
+        { type: "setRow", handle: 2, row: ["2", "", ""], cols: [1, 2] },
+        { type: "setRow", handle: 3, row: ["3", "", ""], cols: [1, 2] },
       ] satisfies LargeOp[]);
     });
     And("2行目から3行目の「name」列から「memo」列までの選択は変わらない", () => {
@@ -583,6 +585,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
           type: "setRow",
           handle: i + 1,
           row: [String(i + 1), "", `m${String(i + 1)}`],
+          cols: [1],
         }))
       );
     });
@@ -637,8 +640,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       And("選択した範囲を空にする操作が1回の編集として送られる", () => {
         expect(applied()).toHaveLength(1);
         expect(applied()[0].ops).toEqual([
-          { type: "setRow", handle: 1, row: ["1", "", ""] },
-          { type: "setRow", handle: 2, row: ["2", "", ""] },
+          { type: "setRow", handle: 1, row: ["1", "", ""], cols: [1, 2] },
+          { type: "setRow", handle: 2, row: ["2", "", ""], cols: [1, 2] },
         ] satisfies LargeOp[]);
       });
     }

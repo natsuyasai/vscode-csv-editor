@@ -148,8 +148,59 @@ suite("編集差分の文書への反映", () => {
     });
 
     assert.strictEqual(document.getText(), "x,y\n0,0\n");
-    assert.ok(latestEpoch() > externalEpoch, "さらに新しいエポックで送られる");
-    assert.strictEqual(latestUpdate()?.payload, "x,y\n0,0\n");
+    // 外部変更の全文は送信済み。もう一度送ると、その間に webview で始めた編集まで捨ててしまう
+    assert.strictEqual(latestEpoch(), externalEpoch, "全文は送り直されない");
+  });
+
+  test("古いエポックの操作が届いても、作り直した後の編集は反映される", async () => {
+    const { document, harness, latestEpoch } = await open("stale-fresh.csv", "a,b\n1,2\n");
+    const staleEpoch = latestEpoch();
+    await replaceAll(document, "x,y\n0,0\n");
+    await waitFor(() => latestEpoch() > staleEpoch);
+    const externalEpoch = latestEpoch();
+
+    await Promise.all([
+      harness.send({
+        type: "applyOps",
+        epoch: staleEpoch,
+        ops: [replaceRows(1, 1, [["9", "9"]])],
+      }),
+      harness.send({
+        type: "applyOps",
+        epoch: externalEpoch,
+        ops: [replaceRows(1, 1, [["7", "7"]])],
+      }),
+    ]);
+
+    assert.strictEqual(document.getText().split("\r").join(""), "x,y\n7,7\n");
+    assert.strictEqual(latestEpoch(), externalEpoch, "全文は送り直されない");
+  });
+
+  test("差分の適用中に外部変更が割り込んだときは全文を1回だけ送る", async () => {
+    const { document, harness, latestUpdate, latestEpoch } = await open("reject.csv", "a,b\n1,2\n");
+    const epochBefore = latestEpoch();
+    const originalApplyEdit = vscode.workspace.applyEdit.bind(vscode.workspace);
+    vscode.workspace.applyEdit = async () => {
+      vscode.workspace.applyEdit = originalApplyEdit;
+      // 1回目は自分の編集の変更通知と見分けがつかず抑止され、2回目で全文が送られる
+      await replaceAll(document, "x,y\n0,0\n");
+      await replaceAll(document, "p,q\n5,5\n");
+      await waitFor(() => latestEpoch() > epochBefore);
+      return false;
+    };
+    try {
+      await harness.send({
+        type: "applyOps",
+        epoch: epochBefore,
+        ops: [replaceRows(1, 1, [["9", "9"]])],
+      });
+    } finally {
+      vscode.workspace.applyEdit = originalApplyEdit;
+    }
+
+    assert.strictEqual(document.getText(), "p,q\n5,5\n");
+    assert.strictEqual(latestUpdate()?.payload, "p,q\n5,5\n");
+    assert.strictEqual(latestEpoch(), epochBefore + 1, "全文は1回だけ送られる");
   });
 
   test("保存時に未送信の操作が反映されてから保存される", async () => {
@@ -220,18 +271,17 @@ suite("編集差分の文書への反映", () => {
     assert.ok(latestEpoch() > epochBefore, "新しいエポックで送られる");
   });
 
-  test("適用後の行構造が操作と一致しないときは全文を送り直す", async () => {
-    const { document, harness, latestUpdate, latestEpoch } = await open("verify.csv", "a,b\n1,2");
+  test("末尾改行のないファイルの最終行を空にしても行は消えない", async () => {
+    const { document, harness, latestEpoch } = await open("empty-last.csv", "a,b\n1,2");
     const epochBefore = latestEpoch();
-    // 末尾改行なしで最終行が空になると、再走査で行が消えて行数が合わなくなる
     await harness.send({
       type: "applyOps",
       epoch: epochBefore,
       ops: [replaceRows(1, 1, [[""]])],
     });
 
-    assert.ok(latestEpoch() > epochBefore, "新しいエポックで送られる");
-    assert.strictEqual(latestUpdate()?.payload, document.getText());
+    assert.strictEqual(document.getText(), "a,b\n\n");
+    assert.strictEqual(latestEpoch(), epochBefore, "全文は送り直されない");
   });
 
   test("範囲外の操作は適用せず全文を送り直す", async () => {

@@ -48,12 +48,17 @@ const singleRange = ({ row, col }: CellPosition): CellRange => ({
 export const useGridNavigation = (options: UseGridNavigationOptions) => {
   // リスナーは一度だけ登録し、常に最新の状態を参照する
   const optionsRef = useRef(options);
-  useEffect(() => {
-    optionsRef.current = options;
-  });
-
   // Tab で進み始めた列。Tab で移った先のセル(at)にいる間だけ有効で、Enter でその列の次の行へ戻る
   const tabOriginRef = useRef<{ col: number; at: CellPosition } | null>(null);
+  useEffect(() => {
+    optionsRef.current = options;
+    // 矢印キーやクリックで別のセルへ移ったら忘れる（後で同じセルに戻ってきても使わない）
+    const origin = tabOriginRef.current;
+    const active = options.selection?.active;
+    if (origin && (active?.row !== origin.at.row || active.col !== origin.at.col)) {
+      tabOriginRef.current = null;
+    }
+  });
   const tabOriginAt = (from: CellPosition) => {
     const origin = tabOriginRef.current;
     return origin && origin.at.row === from.row && origin.at.col === from.col ? origin : null;

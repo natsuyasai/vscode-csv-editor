@@ -35,8 +35,9 @@ import { KeyboardShortcut, useKeyboardShortcuts } from "@/hooks/useKeyboardShort
 import { useRowColumnOperations } from "@/hooks/useRowColumnOperations";
 import { useRowResize } from "@/hooks/useRowResize";
 import { useRowsKeptByFilter } from "@/hooks/useRowsKeptByFilter";
+import { useStructureSettings, type SavedSettings } from "@/hooks/useStructureSettings";
 import { useTableSearch } from "@/hooks/useTableSearch";
-import { useUpdateCsvArray } from "@/hooks/useUpdateCsvArray";
+import { useUpdateCsvArray, type StructureSettings } from "@/hooks/useUpdateCsvArray";
 import { ROW_ID_KEY, ROW_IDX_KEY, RowSizeType } from "@/types";
 import { remapColumnIds } from "@/utilities/columnIdRemap";
 import type { CellPosition } from "@/utilities/gridSelection";
@@ -78,6 +79,8 @@ export const EditableTable: FC<EditableTableProps> = ({
   isLoading = false,
 }) => {
   const { isIgnoreHeaderRow, rowSize, setIsIgnoreHeaderRow, setRowSize } = useHeaderAction();
+  // 元に戻す・やり直しに合わせて付け替える設定。設定の hook は後で呼ぶため ref 経由で渡す
+  const structureSettingsRef = useRef<StructureSettings<SavedSettings> | null>(null);
   const {
     createTable,
     insertRows: _insertRows,
@@ -93,7 +96,7 @@ export const EditableTable: FC<EditableTableProps> = ({
     redo,
     isEnabledUndo,
     isEnabledRedo,
-  } = useUpdateCsvArray(csvArray, setCSVArray, isIgnoreHeaderRow);
+  } = useUpdateCsvArray(csvArray, setCSVArray, isIgnoreHeaderRow, structureSettingsRef);
 
   const [rowHeight, setRowHeight] = useState(40);
   // TanStack Table用の行データ。csvArrayから導出し、状態としては二重に持たない
@@ -118,6 +121,7 @@ export const EditableTable: FC<EditableTableProps> = ({
   // 行のリサイズ機能
   const {
     rowHeights,
+    updateRowHeights,
     getRowHeight,
     setRowHeight: _setIndividualRowHeight,
     startResize,
@@ -130,6 +134,8 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // 列のリサイズ機能
   const {
+    columnWidths,
+    updateColumnWidths,
     getColumnWidth,
     setColumnWidth: _setIndividualColumnWidth,
     startResize: startColumnResize,
@@ -238,6 +244,8 @@ export const EditableTable: FC<EditableTableProps> = ({
 
   // 列の配置調整機能
   const {
+    columnAlignments,
+    updateColumnAlignments,
     handleAlignmentChange,
     getCurrentAlignment,
     getColumnAlignment,
@@ -278,6 +286,21 @@ export const EditableTable: FC<EditableTableProps> = ({
     },
     [onColumnDeleted, onAlignmentColumnDeleted, remapSortAndFilters]
   );
+
+  // 元に戻す・やり直しでも、設定を同じ行・列に付いたままにする
+  structureSettingsRef.current = useStructureSettings({
+    headerOffset: isIgnoreHeaderRow ? 0 : 1,
+    rowHeights,
+    updateRowHeights,
+    columnWidths,
+    updateColumnWidths,
+    columnAlignments,
+    updateColumnAlignments,
+    sorting,
+    setSorting,
+    columnFilters,
+    setColumnFilters,
+  });
 
   // 選択範囲に対する行・列の挿入と削除
   const {
