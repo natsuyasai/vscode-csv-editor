@@ -6,6 +6,7 @@ import {
   type Virtualizer,
 } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isClipboardMenuValue } from "../../components/common/BaseContextMenu";
 import { FilterInput } from "../../components/table-header/FilterInput";
 import { RowContextMenu } from "../../components/table-row/RowContextMenu";
 import type { SortState } from "../LargeApp/largeQuery";
@@ -367,6 +368,7 @@ export function LargeTable({
         value={editing.value}
         label={multiline ? "セルの編集" : "列名の編集"}
         multiline={multiline}
+        entryMode={editing.entry === true}
         onChange={changeEditingValue}
         onCommit={finishEditing}
         onCancel={cancelEditing}
@@ -584,7 +586,14 @@ export function LargeTable({
         isContextMenuOpen={rowMenu.isOpen}
         menuRef={rowMenu.ref}
         contextMenuProps={rowMenu.props}
-        onSelect={rowMenu.select}
+        onSelect={(value) => {
+          // 切り取り・コピー・貼り付け・値のクリアは、選択している範囲への操作（キー操作と同じ処理）
+          if (isClipboardMenuValue(value)) {
+            ranges[value]();
+          } else {
+            rowMenu.select(value);
+          }
+        }}
         onClose={rowMenu.close}
         count={rowMenu.count}
       />

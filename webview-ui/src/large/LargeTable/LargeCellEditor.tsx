@@ -1,9 +1,20 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isImeComposing } from "../../utilities/ime";
 import styles from "./LargeTable.module.scss";
 
-/** 確定後の選択の移動（down: 下へ / next: 右へ / prev: 左へ / stay: 移動しない） */
-export type CommitMove = "down" | "next" | "prev" | "stay";
+/**
+ * 確定後の選択の移動（down / up: Enter・Shift+Enter や矢印キーで下・上へ、next / prev: Tab で右・左へ、
+ * left / right: 矢印キーで左・右へ、stay: 移動しない）
+ */
+export type CommitMove = "down" | "up" | "next" | "prev" | "left" | "right" | "stay";
+
+/** 入力モードで、確定して移る矢印キー */
+const ENTRY_MODE_MOVES: Record<string, CommitMove | undefined> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
 
 export interface LargeCellEditorProps {
   value: string;
@@ -11,6 +22,11 @@ export interface LargeCellEditorProps {
   label: string;
   /** true なら複数行のテキストエリア（セル）、false なら1行の入力欄（ヘッダー） */
   multiline: boolean;
+  /**
+   * true なら入力モード（文字の入力で始めた編集）。矢印キーで確定して隣のセルへ移る。
+   * false は編集モード（F2・ダブルクリック）で、矢印キーは編集欄の中の移動に使う。F2 で切り替わる
+   */
+  entryMode?: boolean;
   onChange: (value: string) => void;
   onCommit: (move: CommitMove) => void;
   onCancel: () => void;
@@ -20,7 +36,8 @@ export interface LargeCellEditorProps {
 
 /**
  * 大容量モードの表のセル・ヘッダーの編集欄（通常モードの EditableCell と同じキー操作）。
- * - Enter で確定（セルは下へ移る。Shift+Enter / Alt+Enter はセル内の改行）、Tab / Shift+Tab で確定して左右へ移る
+ * - Enter で確定して下へ、Shift+Enter で確定して上へ移る（セル内の改行は Alt+Enter）。Tab / Shift+Tab で確定して左右へ移る
+ * - 入力モードでは矢印キーでも確定して隣へ移る。F2 で入力モードと編集モードを切り替える
  * - Esc でキャンセル。IME の変換中のキーは使わない
  * - Ctrl+Z などの修飾キーの組み合わせは処理も既定動作の抑止もしない（VSCode の Undo に委ねる）。
  *   Ctrl+S（macOS は Cmd）は入力中の値を確定してから、同じく VSCode の保存に委ねる
@@ -30,6 +47,7 @@ export function LargeCellEditor({
   value,
   label,
   multiline,
+  entryMode = false,
   onChange,
   onCommit,
   onCancel,
@@ -37,6 +55,7 @@ export function LargeCellEditor({
 }: LargeCellEditorProps) {
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [isEntryMode, setIsEntryMode] = useState(entryMode);
 
   useEffect(() => {
     const element = multiline ? textAreaRef.current : inputRef.current;
@@ -69,16 +88,33 @@ export function LargeCellEditor({
       // 既定の動作も伝播も止めない（VSCode がキーを受け取って保存する）
       onCommit("stay");
     } else if (e.key === "Enter" && e.altKey) {
-      // Alt+Enter: カーソル位置に改行を入れる（Shift+Enter は標準の改行のまま）。列名には改行を入れない
+      // Alt+Enter: カーソル位置に改行を入れる。列名には改行を入れない
       e.preventDefault();
       if (multiline) {
         const textarea = e.currentTarget;
         textarea.setRangeText("\n", textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0, "end");
         onChange(textarea.value);
       }
-    } else if (e.key === "Enter" && !(multiline && e.shiftKey)) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
-      onCommit(multiline && !e.ctrlKey && !e.metaKey ? "down" : "stay");
+      if (!multiline || e.ctrlKey || e.metaKey) {
+        onCommit("stay");
+      } else {
+        onCommit(e.shiftKey ? "up" : "down");
+      }
+    } else if (e.key === "F2" && multiline) {
+      e.preventDefault();
+      setIsEntryMode((current) => !current);
+    } else if (
+      multiline &&
+      isEntryMode &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      ENTRY_MODE_MOVES[e.key] !== undefined
+    ) {
+      e.preventDefault();
+      onCommit(ENTRY_MODE_MOVES[e.key] ?? "stay");
     } else if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       onCommit(e.shiftKey ? "prev" : "next");

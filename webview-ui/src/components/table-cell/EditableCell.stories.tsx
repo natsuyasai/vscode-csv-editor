@@ -126,18 +126,23 @@ export const DoubleClickToEdit: Story = {
 };
 
 /**
- * Enterキーで編集モードに入る
+ * F2キーで編集モードに入る（Enter は表計算ソフトと同じく下への移動に使うため、編集を始めない）
  */
-export const EnterKeyToEdit: Story = {
-  args: createMockProps("Press Enter to edit"),
+export const F2KeyToEdit: Story = {
+  name: "F2 で編集を始め、Enter では始めない",
+  args: createMockProps("Press F2 to edit"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
     const cell = canvas.getByRole("button");
     cell.focus();
 
-    // Enterキーを押す
+    // Enterキーでは編集を始めない
     await userEvent.keyboard("{Enter}");
+    await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+
+    // F2キーを押す
+    await userEvent.keyboard("{F2}");
 
     // textareaが表示されることを確認
     await waitFor(

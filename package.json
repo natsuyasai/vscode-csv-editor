@@ -2,7 +2,7 @@
   "name": "csv-editor",
   "displayName": "csv-editor",
   "description": "Edit CSV files in a spreadsheet-like table editor with sorting, filtering, undo/redo, and copy/paste.",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "license": "MIT",
   "keywords": [
     "csv",
@@ -103,6 +103,90 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+=",
+        "mac": "cmd+=",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+=",
+        "mac": "cmd+shift+=",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+;",
+        "mac": "cmd+shift+;",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+numpad_add",
+        "mac": "cmd+numpad_add",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+-",
+        "mac": "cmd+-",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+numpad_subtract",
+        "mac": "cmd+numpad_subtract",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+=",
+        "mac": "cmd+=",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+=",
+        "mac": "cmd+shift+=",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+shift+;",
+        "mac": "cmd+shift+;",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+numpad_add",
+        "mac": "cmd+numpad_add",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+-",
+        "mac": "cmd+-",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+numpad_subtract",
+        "mac": "cmd+numpad_subtract",
+        "when": "activeCustomEditorId == csv-editor.largeEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+d",
+        "mac": "cmd+d",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
+      {
+        "command": "csv-editor.handledByTable",
+        "key": "ctrl+r",
+        "mac": "cmd+r",
+        "when": "activeCustomEditorId == csv-editor.openEditor && !sideBarFocus && !auxiliaryBarFocus && !panelFocus && !inputFocus"
+      },
       {
         "command": "csv-editor.handledByTable",
         "key": "ctrl+shift+d",
