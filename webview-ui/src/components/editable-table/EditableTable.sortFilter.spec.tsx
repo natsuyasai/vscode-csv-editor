@@ -397,6 +397,15 @@ describe("EditableTable フィルター中の表示位置整合性", () => {
   });
 });
 
+describe("EditableTable フィルター入力欄", () => {
+  it("入力欄には、どの列のフィルターかが分かる名前が付く", () => {
+    setup(filterCsv);
+    fireEvent.click(screen.getByText("toggle filters"));
+    expect(screen.getByRole("textbox", { name: "列「num」のフィルター" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "列「name」のフィルター" })).toBeTruthy();
+  });
+});
+
 describe("EditableTable 仮想スクロールとフォーカス", () => {
   const bigCsv = [
     ["name", "num"],

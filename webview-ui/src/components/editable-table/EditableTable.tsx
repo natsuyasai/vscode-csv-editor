@@ -484,6 +484,13 @@ export const EditableTable: FC<EditableTableProps> = ({
     indexColumnWidth,
   ]);
 
+  /** フィルター入力欄の名前に使う列名（列名が空・ヘッダーなしなら列の番号） */
+  const filterColumnName = (columnId: string) => {
+    const index = Number(columnId.replace("col", ""));
+    const name = isIgnoreHeaderRow ? "" : (headerRow[index] ?? "");
+    return name !== "" ? name : String(index + 1);
+  };
+
   // 検索結果は table の行データから導出するため、ref 経由で参照する
   const searchHighlightRef = useRef<ReturnType<typeof useTableSearch>["getHighlight"]>(
     () => undefined
@@ -1081,7 +1088,10 @@ export const EditableTable: FC<EditableTableProps> = ({
                           }}
                         >
                           {header.column.getCanFilter() && header.column.id !== ROW_IDX_KEY ? (
-                            <FilterInput column={header.column} />
+                            <FilterInput
+                              column={header.column}
+                              ariaLabel={`列「${filterColumnName(header.column.id)}」のフィルター`}
+                            />
                           ) : null}
                         </th>
                       ))}
