@@ -227,8 +227,12 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     Then('クリップボードは "apple\\nbanana\\ncherry" になる', () => {
       expect(recorder.clipboard).toBe("apple\nbanana\ncherry");
     });
-    And('表は "name,fruit,price / a,,1 / b,,2 / c,,3" になる', () => {
-      expectTable("name,fruit,price / a,,1 / b,,2 / c,,3");
+    When('"price" の列見出しをクリックして貼り付ける', async () => {
+      click(headerButton("price"));
+      await clickButton("paste");
+    });
+    Then('表は "name,fruit,price / a,,apple / b,,banana / c,,cherry" になる', () => {
+      expectTable("name,fruit,price / a,,apple / b,,banana / c,,cherry");
     });
   });
 

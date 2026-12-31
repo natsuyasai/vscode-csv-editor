@@ -48,7 +48,8 @@
     もし "fruit" の列見出しをクリックする
     かつ 列見出しにフォーカスしたままCtrl+Xを押す
     ならば クリップボードは "apple\nbanana\ncherry" になる
-    かつ 表は "name,fruit,price / a,,1 / b,,2 / c,,3" になる
+    もし "price" の列見出しをクリックして貼り付ける
+    ならば 表は "name,fruit,price / a,,apple / b,,banana / c,,cherry" になる
 
   シナリオ: 列を選択して値1つを貼り付けると列全体に入る
     もし "price" の列見出しをクリックする

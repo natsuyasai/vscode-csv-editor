@@ -346,6 +346,8 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       {value}
       {/* フィルハンドル（選択範囲の右下のセルにのみ表示） */}
       {showsFillHandle && (
+        // クリックはセルに伝えない（2回のクリックで編集が始まらないようにする）。キーボードでは Ctrl+D で下へ埋められる
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events
         <div
           className={styles.fillHandle}
           role="button"
