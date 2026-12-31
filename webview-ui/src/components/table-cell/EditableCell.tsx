@@ -1,17 +1,27 @@
 import { CellContext } from "@tanstack/react-table";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
+import type { AfterEditMove } from "@/hooks/useGridNavigation";
 import { TABLE_EDITOR_ATTRIBUTE } from "../../utilities/activeEdit";
 import { isImeComposing, isImeInputStart } from "../../utilities/ime";
 import type { EditableTableFeatures } from "../editable-table/tableFeatures";
 import { RowData } from "../editable-table/types";
 import styles from "./EditableCell.module.scss";
 
+/** 文字の入力で始めた編集中の矢印キーと、確定した後の移動 */
+const ENTRY_MODE_MOVES: Record<string, AfterEditMove> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+
 /**
  * 編集可能なセルコンポーネント
  *
- * セルの表示と編集を管理します。
- * - ダブルクリックで編集モード
- * - キーボードショートカット（Enter、Space、Delete、Backspace、文字入力）
+ * セルの表示と編集を管理します（キー操作は表計算ソフトに合わせる）。
+ * - ダブルクリック・F2 で編集（矢印キーは入力欄の中の移動）
+ * - 文字の入力・Backspace で入力（矢印キーで確定して隣のセルへ移る）。F2 で切り替える
+ * - Enter / Shift+Enter は編集を始めずに下・上へ移る（表のキー操作 useGridNavigation が扱う）
  * - セル選択のサポート
  */
 export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknown>> = (props) => {
@@ -23,6 +33,9 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
     initialValue = String(cellValue);
   }
   const [isEditing, setIsEditing] = useState(false);
+  // 文字の入力で始めた編集（表計算ソフトの「入力」の状態）。矢印キーで確定して隣のセルへ移る。
+  // F2・ダブルクリックで始めた編集（「編集」の状態）では、矢印キーは入力欄の中の移動に使う。F2 で切り替える
+  const [isEntryMode, setIsEntryMode] = useState(false);
   const [value, setValue] = useState(initialValue);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cellRef = useRef<HTMLDivElement>(null);
@@ -78,6 +91,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
 
     if (clickCountRef.current === 2) {
       // ダブルクリック
+      setIsEntryMode(false);
       setIsEditing(true);
       clickCountRef.current = 0;
       if (clickTimeoutRef.current) {
@@ -109,7 +123,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       }
       const meta = props.table.options.meta;
       // 編集を確定して移る
-      const commitAndMove = (move: "down" | "next" | "previous") => {
+      const commitAndMove = (move: AfterEditMove) => {
         e.preventDefault();
         setIsEditing(false);
         meta?.updateData?.(props.row.index, props.column.id, value);
@@ -122,15 +136,33 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         const textarea = e.currentTarget;
         textarea.setRangeText("\n", textarea.selectionStart, textarea.selectionEnd, "end");
         setValue(textarea.value);
-      } else if (e.key === "Enter" && !e.shiftKey) {
-        // Ctrl+Enter: 選択中のすべてのセルに同じ値を適用
-        if ((e.ctrlKey || e.metaKey) && (meta?.selectedCount ?? 0) > 1) {
-          e.preventDefault();
-          setIsEditing(false);
-          meta?.applyValueToSelectedCells?.(value);
+      } else if (e.key === "Enter") {
+        if (e.ctrlKey || e.metaKey) {
+          // Ctrl+Enter: 選択中のすべてのセルに同じ値を適用。1セルなら確定してその場に留まる
+          if ((meta?.selectedCount ?? 0) > 1) {
+            e.preventDefault();
+            setIsEditing(false);
+            meta?.applyValueToSelectedCells?.(value);
+          } else {
+            commitAndMove("stay");
+          }
         } else {
-          commitAndMove("down");
+          // Enter で確定して下へ、Shift+Enter で確定して上へ（セル内の改行は Alt+Enter）
+          commitAndMove(e.shiftKey ? "up" : "down");
         }
+      } else if (e.key === "F2") {
+        // 矢印キーの役割を切り替える（確定して移る ⇔ 入力欄の中の移動）
+        e.preventDefault();
+        setIsEntryMode((entry) => !entry);
+      } else if (
+        isEntryMode &&
+        e.key in ENTRY_MODE_MOVES &&
+        !e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        commitAndMove(ENTRY_MODE_MOVES[e.key]);
       } else if (e.key === "Tab") {
         commitAndMove(e.shiftKey ? "previous" : "next");
       } else if (e.key === "Escape") {
@@ -139,7 +171,16 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         setIsEditing(false);
       }
     },
-    [props.table, props.row.index, props.column.id, value, initialValue, rowIndex, columnIndex]
+    [
+      props.table,
+      props.row.index,
+      props.column.id,
+      value,
+      initialValue,
+      rowIndex,
+      columnIndex,
+      isEntryMode,
+    ]
   );
 
   const handleMouseDown = useCallback(
@@ -187,10 +228,7 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
       if (isImeInputStart(e)) {
         // IME入力開始: preventDefaultせず、空の編集状態に移行してIMEの変換をtextareaへ引き継ぐ
         setValue("");
-        setIsEditing(true);
-      } else if (e.key === "Enter" || e.key === " ") {
-        // 既定動作を止めないと、フォーカスが移った入力欄に改行や空白が入る
-        e.preventDefault();
+        setIsEntryMode(true);
         setIsEditing(true);
       } else if (e.key === "Delete") {
         // Deleteキー: 内容をクリアするが、編集モードには移行しない
@@ -203,14 +241,17 @@ export const EditableCell: FC<CellContext<EditableTableFeatures, RowData, unknow
         // Backspaceキー: 内容をクリアして編集モードに移行
         e.preventDefault();
         setValue("");
+        setIsEntryMode(true);
         setIsEditing(true);
       } else if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && e.key.length === 1) {
-        // 通常の文字入力: 内容をクリアして入力した文字から編集モードに移行
+        // 通常の文字入力（空白を含む）: 内容をクリアして入力した文字から編集モードに移行
         e.preventDefault();
         setValue(e.key);
+        setIsEntryMode(true);
         setIsEditing(true);
       } else if (e.key === "F2") {
         e.preventDefault();
+        setIsEntryMode(false);
         setIsEditing(true);
       }
     },

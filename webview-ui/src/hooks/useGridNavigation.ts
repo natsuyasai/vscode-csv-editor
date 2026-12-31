@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useRef } from "react";
 import { isInRange, type CellRange } from "@/utilities/cellRange";
 import type { GridSelection } from "@/utilities/followSelection";
-import { movePosition, tabPosition, type GridSize } from "@/utilities/gridNavigation";
+import {
+  enterPosition,
+  movePosition,
+  tabPosition,
+  type GridSize,
+} from "@/utilities/gridNavigation";
 import { rangeArea, type CellPosition } from "@/utilities/gridSelection";
 import { isOutsideTableNavigation } from "@/utilities/keyboardTarget";
 
-/** 編集を確定した後の移動方向（下 / Tab / Shift+Tab） */
-export type AfterEditMove = "down" | "next" | "previous";
+/**
+ * 編集を確定した後の移動。
+ * down / up: Enter / Shift+Enter、next / previous: Tab / Shift+Tab、
+ * left / right: 文字の入力で始めた編集中の矢印キー、stay: その場に留まる
+ */
+export type AfterEditMove = "down" | "up" | "next" | "previous" | "left" | "right" | "stay";
 
 interface UseGridNavigationOptions {
   size: GridSize;
@@ -34,7 +43,7 @@ const singleRange = ({ row, col }: CellPosition): CellRange => ({
 
 /**
  * 表計算ソフトと同じキー操作での移動と範囲選択。
- * 矢印・Home/End・PageUp/PageDown（Ctrl/Cmd で端へ、Shift で範囲を広げる）、Tab、Ctrl/Cmd+A、Escape
+ * 矢印・Home/End・PageUp/PageDown（Ctrl/Cmd で端へ、Shift で範囲を広げる）、Tab、Enter、Ctrl/Cmd+A、Escape
  */
 export const useGridNavigation = (options: UseGridNavigationOptions) => {
   // リスナーは一度だけ登録し、常に最新の状態を参照する
@@ -42,6 +51,13 @@ export const useGridNavigation = (options: UseGridNavigationOptions) => {
   useEffect(() => {
     optionsRef.current = options;
   });
+
+  // Tab で進み始めた列。Tab で移った先のセル(at)にいる間だけ有効で、Enter でその列の次の行へ戻る
+  const tabOriginRef = useRef<{ col: number; at: CellPosition } | null>(null);
+  const tabOriginAt = (from: CellPosition) => {
+    const origin = tabOriginRef.current;
+    return origin && origin.at.row === from.row && origin.at.col === from.col ? origin : null;
+  };
 
   const moveByTab = useCallback((from: CellPosition, backward: boolean): boolean => {
     const { size, selectionRange, select, moveActive } = optionsRef.current;
@@ -52,24 +68,48 @@ export const useGridNavigation = (options: UseGridNavigationOptions) => {
     const next = tabPosition(from, range, backward, size);
     if (next === null) return false;
     if (rangeArea(range) > 1) {
+      tabOriginRef.current = null;
       moveActive(next);
     } else {
+      tabOriginRef.current = { col: tabOriginAt(from)?.col ?? from.col, at: next };
       select(next);
     }
     return true;
+  }, []);
+
+  /** Enter / Shift+Enter の移動（表計算ソフトと同じ）。範囲の中は縦に巡回し、Tab の後は始めた列へ戻る */
+  const moveByEnter = useCallback((from: CellPosition, backward: boolean) => {
+    const { size, selectionRange, select, moveActive } = optionsRef.current;
+    const range =
+      selectionRange && isInRange(selectionRange, from.row, from.col)
+        ? selectionRange
+        : singleRange(from);
+    const origin = tabOriginAt(from);
+    tabOriginRef.current = null;
+    const next = enterPosition(from, range, backward, size);
+    if (rangeArea(range) > 1) {
+      moveActive(next);
+    } else if (!backward && origin && next.row !== from.row) {
+      select({ row: next.row, col: origin.col });
+    } else {
+      select(next);
+    }
   }, []);
 
   /** セルの編集を確定した後の移動。移動先が無い場合も、そのセルを選択した状態にする */
   const moveAfterEdit = useCallback(
     (from: CellPosition, move: AfterEditMove) => {
       const { size, select } = optionsRef.current;
-      if (move === "down") {
-        select({ row: Math.min(from.row + 1, size.rowCount - 1), col: from.col });
-      } else if (!moveByTab(from, move === "previous")) {
+      if (move === "down" || move === "up") {
+        moveByEnter(from, move === "up");
+      } else if (move === "left" || move === "right") {
+        const col = from.col + (move === "left" ? -1 : 1);
+        select({ row: from.row, col: Math.min(Math.max(col, 0), size.columnCount - 1) });
+      } else if (move === "stay" || !moveByTab(from, move === "previous")) {
         select(from);
       }
     },
-    [moveByTab]
+    [moveByTab, moveByEnter]
   );
 
   useEffect(() => {
@@ -102,6 +142,15 @@ export const useGridNavigation = (options: UseGridNavigationOptions) => {
       if (mod && !e.shiftKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
         selectAll(size.rowCount, size.columnCount);
+        return;
+      }
+      if (e.key === "Enter") {
+        // 表の中のセルにいるときだけ、編集を始めずに下（Shift で上）へ移る。列見出しの Enter は見出しが扱う
+        const isInTable = e.target instanceof Element && e.target.closest("tbody") !== null;
+        if (!mod && isInTable && selection) {
+          e.preventDefault();
+          moveByEnter(selection.active, e.shiftKey);
+        }
         return;
       }
       if (e.key === "Tab") {
@@ -150,7 +199,7 @@ export const useGridNavigation = (options: UseGridNavigationOptions) => {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [moveByTab]);
+  }, [moveByTab, moveByEnter]);
 
   return { moveAfterEdit };
 };

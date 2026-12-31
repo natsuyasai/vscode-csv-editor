@@ -108,6 +108,12 @@ const startEditing = (position: string, value: string) => {
   fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 };
 
+/** セルを選び、文字のキーを押して入力を始める（Excel の「入力」の状態） */
+const typeInto = (position: string, key: string) => {
+  selectCell(position);
+  fireEvent.keyDown(cell(position), { key });
+};
+
 const expectSingle = (position: string) => {
   expect(activePosition()).toBe(position);
   expect(selectedRange()).toBe(position);
@@ -265,16 +271,114 @@ describeFeature(feature, (context) => {
     });
   });
 
-  Scenario("編集中のShift+Enterは改行の標準の動作のままにする", ({ Given, When, Then, And }) => {
-    Given('"1,1" のセルの編集を始めて "ab" と入力している', () => startEditing("1,1", "ab"));
-    When('"Shift+Enter" を押す', async () => press("Shift+Enter"));
+  ScenarioOutline(
+    "選択中のEnterとShift+Enterは編集を始めずに上下へ移る",
+    ({ Given, When, Then, And }, vars) => {
+      Given('"<開始>" のセルを選んでいる', () => selectCell(String(vars["開始"])));
+      When('"<キー>" を押す', async () => press(String(vars["キー"])));
+      Then('アクティブセルは "<移動先>" で、選択されているのはそのセルだけである', () => {
+        expectSingle(String(vars["移動先"]));
+      });
+      And("どのセルも編集していない", () => {
+        expect(screen.queryByRole("textbox")).toBeNull();
+      });
+    }
+  );
+
+  Scenario("複数セルを選択している間のEnterは範囲の中を縦に巡回する", ({ Given, When, And, Then }) => {
+    Given('"1,1" のセルを選んでいる', () => selectCell("1,1"));
+    When('"Shift+ArrowRight" を押す', async () => press("Shift+ArrowRight"));
+    And('"Shift+ArrowDown" を押す', async () => press("Shift+ArrowDown"));
+    And('"Enter" を押す', async () => press("Enter"));
+    Then('選択範囲は "1,1-2,2" で、アクティブセルは "2,1" である', () => {
+      expectRange("1,1-2,2", "2,1");
+    });
+    When('"Enter" を押す', async () => press("Enter"));
+    Then('選択範囲は "1,1-2,2" で、アクティブセルは "1,2" である', () => {
+      expectRange("1,1-2,2", "1,2");
+    });
+    When('"Shift+Enter" を2回押す', async () => {
+      await press("Shift+Enter");
+      await press("Shift+Enter");
+    });
+    Then('選択範囲は "1,1-2,2" で、アクティブセルは "1,1" である', () => {
+      expectRange("1,1-2,2", "1,1");
+    });
+  });
+
+  Scenario("Tabで進んだ後のEnterは、Tabを始めた列の次の行へ移る", ({ Given, When, And, Then }) => {
+    Given('"2,1" のセルを選んでいる', () => selectCell("2,1"));
+    When('"Tab" を押す', async () => press("Tab"));
+    And('"Tab" を押す', async () => press("Tab"));
+    And('"Enter" を押す', async () => press("Enter"));
+    Then('アクティブセルは "3,1" で、選択されているのはそのセルだけである', () => {
+      expectSingle("3,1");
+    });
+  });
+
+  Scenario("Tabの後に矢印キーで移ると、Enterは同じ列の下へ移る", ({ Given, When, And, Then }) => {
+    Given('"2,1" のセルを選んでいる', () => selectCell("2,1"));
+    When('"Tab" を押す', async () => press("Tab"));
+    And('"ArrowDown" を押す', async () => press("ArrowDown"));
+    And('"Enter" を押す', async () => press("Enter"));
+    Then('アクティブセルは "4,2" で、選択されているのはそのセルだけである', () => {
+      expectSingle("4,2");
+    });
+  });
+
+  ScenarioOutline(
+    "文字の入力で始めた編集では、矢印キーで確定して移る",
+    ({ Given, When, Then, And }, vars) => {
+      Given('"2,2" のセルを選んで "9" と入力している', () => typeInto("2,2", "9"));
+      When('"<キー>" を押す', async () => press(String(vars["キー"])));
+      Then('2行目は "b,9," になる', () => {
+        expect(recorder.table[2]).toEqual(["b", "9", ""]);
+      });
+      And('アクティブセルは "<移動先>" で、選択されているのはそのセルだけである', () => {
+        expectSingle(String(vars["移動先"]));
+      });
+    }
+  );
+
+  Scenario("F2で始めた編集では、矢印キーは入力欄の中の移動に使う", ({ Given, When, Then, And }) => {
+    Given('"2,2" のセルの編集を始めて "9" と入力している', () => startEditing("2,2", "9"));
+    When('"ArrowLeft" を押す', async () => press("ArrowLeft"));
     Then("キーの標準の動作は妨げられない", () => {
       expect(recorder.notPrevented).toBe(true);
     });
-    And('"1,1" のセルを "ab" で編集している', () => {
-      expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("ab");
+    And('"2,2" のセルを "9" で編集している', () => {
+      expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("9");
     });
   });
+
+  Scenario(
+    "文字の入力で始めた編集でF2を押すと、矢印キーは入力欄の中の移動になる",
+    ({ Given, When, Then, And }) => {
+      Given('"2,2" のセルを選んで "9" と入力している', () => typeInto("2,2", "9"));
+      When('"F2" を押す', async () => press("F2"));
+      And('"ArrowLeft" を押す', async () => press("ArrowLeft"));
+      Then("キーの標準の動作は妨げられない", () => {
+        expect(recorder.notPrevented).toBe(true);
+      });
+      And('"2,2" のセルを "9" で編集している', () => {
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("9");
+      });
+    }
+  );
+
+  Scenario(
+    "1セルだけを選んで編集中のCtrl+Enterは、確定してそのセルに留まる",
+    ({ Given, When, Then, And }) => {
+      Given('"2,2" のセルの編集を始めて "9" と入力している', () => startEditing("2,2", "9"));
+      When('"Ctrl+Enter" を押す', async () => press("Ctrl+Enter"));
+      Then('2行目は "b,9," になる', () => {
+        expect(recorder.table[2]).toEqual(["b", "9", ""]);
+      });
+      And('アクティブセルは "2,2" で、選択されているのはそのセルだけである', () => {
+        expectSingle("2,2");
+      });
+    }
+  );
 
   Scenario("Ctrl+Aで全セルを選択し、Escapeで1セルに戻す", ({ Given, When, Then }) => {
     Given('"2,2" のセルを選んでいる', () => selectCell("2,2"));

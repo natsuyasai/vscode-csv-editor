@@ -1,4 +1,5 @@
 import type { CellContext, RowData as TanStackRowData, TableFeatures } from "@tanstack/react-table";
+import type { AfterEditMove } from "@/hooks/useGridNavigation";
 import type { EditableTableFeatures } from "./tableFeatures";
 
 /**
@@ -42,7 +43,7 @@ declare module "@tanstack/react-table" {
     /** セルがDOMのフォーカスを受け取ったことを伝える */
     activateCell?: (row: number, col: number) => void;
     /** セル(表示位置)の編集を確定した後に移動する */
-    moveAfterEdit?: (row: number, col: number, move: "down" | "next" | "previous") => void;
+    moveAfterEdit?: (row: number, col: number, move: AfterEditMove) => void;
     clearSelection?: () => void;
     handleCellMouseDown?: (row: number, col: number) => void;
     handleCellMouseEnter?: (row: number, col: number) => void;

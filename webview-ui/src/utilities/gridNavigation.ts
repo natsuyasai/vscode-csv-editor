@@ -116,3 +116,25 @@ export const tabPosition = (
   }
   return { row: area.startRow + Math.floor(next / width), col: area.startCol + (next % width) };
 };
+
+/**
+ * Enter / Shift+Enter の移動先。複数セルの選択中は範囲の中を縦に巡回し（列の端で隣の列へ）、
+ * 1セルなら上下へ移る（表の端では動かない）
+ */
+export const enterPosition = (
+  from: CellPosition,
+  range: CellRange,
+  backward: boolean,
+  size: GridSize
+): CellPosition => {
+  const isSingle = range.startRow === range.endRow && range.startCol === range.endCol;
+  if (isSingle) {
+    const row = Math.min(Math.max(from.row + (backward ? -1 : 1), 0), size.rowCount - 1);
+    return { row, col: from.col };
+  }
+  const height = range.endRow - range.startRow + 1;
+  const count = height * (range.endCol - range.startCol + 1);
+  const index = (from.col - range.startCol) * height + (from.row - range.startRow);
+  const next = (index + (backward ? -1 : 1) + count) % count;
+  return { row: range.startRow + (next % height), col: range.startCol + Math.floor(next / height) };
+};

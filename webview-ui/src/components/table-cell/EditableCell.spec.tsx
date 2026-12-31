@@ -57,7 +57,8 @@ describe("EditableCell", () => {
     });
   });
 
-  it("should enter edit mode on Enter key", async () => {
+  // 仕様変更: Enter は表計算ソフトと同じく下への移動に使う（移動は表のキー操作が扱う）
+  it("Enter では編集を始めず、キーの標準の動作も止めない", async () => {
     const user = userEvent.setup();
     const props = createMockProps();
     render(<EditableCell {...props} />);
@@ -66,9 +67,7 @@ describe("EditableCell", () => {
     cell.focus();
     await user.keyboard("{Enter}");
 
-    await waitFor(() => {
-      expect(screen.getByRole("textbox")).toBeInTheDocument();
-    });
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("should enter edit mode on Space key", async () => {
@@ -428,16 +427,14 @@ describe("EditableCell 行の高さ", () => {
 });
 
 describe("EditableCell 編集開始キー", () => {
-  it.each([
-    ["Enter", "{Enter}"],
-    ["Space", " "],
-  ])("%sで編集を始めても、値に改行や空白が足されない", async (_name, key) => {
+  // 仕様変更: 空白も文字の入力として扱い、値を空白 1 文字で置き換えて入力を始める
+  it("Spaceは空白 1 文字で入力を始め、余分な空白は足されない", async () => {
     const user = userEvent.setup();
     render(<EditableCell {...createMockProps()} />);
 
     screen.getByRole("button").focus();
-    await user.keyboard(key);
+    await user.keyboard(" ");
 
-    expect(screen.getByRole("textbox")).toHaveValue("test value");
+    expect(screen.getByRole("textbox")).toHaveValue(" ");
   });
 });
