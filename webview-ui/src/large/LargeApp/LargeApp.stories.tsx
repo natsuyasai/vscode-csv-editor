@@ -300,7 +300,7 @@ export const FilterRow: Story = {
     const canvas = within(canvasElement);
     await waitForFirstRows(canvasElement);
 
-    await userEvent.click(canvas.getByRole("button", { name: "フィルタ" }));
+    await userEvent.click(canvas.getByRole("button", { name: "フィルター" }));
     const input = await canvas.findByRole("textbox", { name: "列「city」のフィルター" });
     await userEvent.type(input, "Tokyo");
     // 入力が止まってから1回だけ送られる
@@ -321,7 +321,7 @@ export const LastRowReachableWithFilterRow: Story = {
     const canvas = within(canvasElement);
     await waitForFirstRows(canvasElement);
 
-    await userEvent.click(canvas.getByRole("button", { name: "フィルタ" }));
+    await userEvent.click(canvas.getByRole("button", { name: "フィルター" }));
     await canvas.findByRole("textbox", { name: "列「name」のフィルター" });
     const element = scroller(canvasElement);
     element.scrollTop = element.scrollHeight;
@@ -362,7 +362,7 @@ export const IndexingDisablesQuery: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(sortButton(canvasElement, "name")).toBeDisabled();
-    await expect(canvas.getByRole("button", { name: "フィルタ" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "フィルター" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "検索" })).toBeDisabled();
     await userEvent.keyboard("{Control>}f{/Control}");
     await expect(document.body.querySelector("vscode-textfield")).toBeNull();

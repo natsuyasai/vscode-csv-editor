@@ -34,7 +34,7 @@ export const Default: Story = {
   name: "操作ボタン",
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const filter = canvas.getByRole("button", { name: "フィルタ" });
+    const filter = canvas.getByRole("button", { name: "フィルター" });
     await expect(filter).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(filter);
     await expect(args.onToggleFilterRow).toHaveBeenCalledTimes(1);
@@ -48,7 +48,7 @@ export const FilterRowOpen: Story = {
   name: "フィルタ行を表示中",
   args: { filterRowVisible: true },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("button", { name: "フィルタ" })).toHaveAttribute(
+    await expect(within(canvasElement).getByRole("button", { name: "フィルター" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -60,7 +60,7 @@ export const Disabled: Story = {
   args: { enabled: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "フィルタ" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "フィルター" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "検索" })).toBeDisabled();
   },
 };

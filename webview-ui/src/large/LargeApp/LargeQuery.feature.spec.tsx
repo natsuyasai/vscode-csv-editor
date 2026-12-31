@@ -178,7 +178,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       fireEvent.keyDown(searchbox(), { key: "Enter" });
     });
   };
-  const filterRowToggle = () => screen.getByRole("button", { name: "フィルタ" });
+  const filterRowToggle = () => screen.getByRole("button", { name: "フィルター" });
   const filterInput = (column: string) =>
     screen.getByRole("textbox", { name: `列「${column}」のフィルター` });
   const typeFilter = (column: string, text: string) => {

@@ -20,6 +20,9 @@
   color: var(--vscode-button-secondaryForeground);
   font: inherit;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 
   &:hover:not(:disabled) {
     background-color: var(--vscode-button-secondaryHoverBackground);
@@ -38,4 +41,9 @@
     background-color: var(--vscode-button-background);
     color: var(--vscode-button-foreground);
   }
+}
+
+// ボタンの文字の前に置くアイコン
+.icon {
+  font-size: 14px;
 }
