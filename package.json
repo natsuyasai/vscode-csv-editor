@@ -9,7 +9,6 @@
     "editor",
     "table",
     "spreadsheet",
-    "tsv",
     "excel",
     "data"
   ],
@@ -88,14 +87,14 @@
         },
         {
           "command": "csv-editor.openAsText",
-          "when": "activeCustomEditorId == csv-editor.openEditor",
+          "when": "activeCustomEditorId == csv-editor.openEditor || activeCustomEditorId == csv-editor.largeEditor",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
           "command": "csv-editor.openAsText",
-          "when": "activeCustomEditorId == csv-editor.openEditor"
+          "when": "activeCustomEditorId == csv-editor.openEditor || activeCustomEditorId == csv-editor.largeEditor"
         },
         {
           "command": "csv-editor.handledByTable",
